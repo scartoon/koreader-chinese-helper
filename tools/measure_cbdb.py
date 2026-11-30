@@ -5,6 +5,12 @@ often it would be right.
     .venv/bin/python tools/measure_cbdb.py taps [--per-book 3000]   # simulated taps -> build/measure/cbdb/
     .venv/bin/python tools/measure_cbdb.py sample                   # judging batches
     .venv/bin/python tools/measure_cbdb.py report                   # with verdicts -> report.md
+    .venv/bin/python tools/measure_cbdb.py shipped                  # the shipped filters (README table)
+
+    # #92: the same taps against another CBDB copy, scored with the verdicts above
+    .venv/bin/python tools/measure_cbdb.py taps --cbdb build/sources/cbdb-standalone/CBDB_20250520.db \
+        --out build/measure/cbdb-standalone
+    .venv/bin/python tools/measure_cbdb.py shipped --out build/measure/cbdb-standalone
 
 Categories, each indexed under its CBDB form and OpenCC t2s:
   person   BIOG_MAIN.c_name_chn (2-8 Han characters)
@@ -39,8 +45,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import measure_fallback as mf  # noqa: E402
 
 ROOT = mf.ROOT
-OUT = os.path.join(ROOT, "build", "measure", "cbdb")
-CBDB = sorted(glob.glob(os.path.join(ROOT, "build", "sources", "cbdb", "db", "*.sqlite3")))[-1]
+JUDGED = os.path.join(ROOT, "build", "measure", "cbdb")    # the judged samples and their verdicts
+OUT = JUDGED                                               # taps.pickle (--out)
+CBDB = os.path.join(ROOT, "build", "sources", "cbdb-standalone", "CBDB_20250520.db")   # --cbdb
 MOE = os.path.join(ROOT, "build", "chinesehelper-moe.sqlite")
 CATS = ["person", "alt", "office", "place", "book"]
 HAN2 = re.compile(f"[{mf.HAN}]{{2,8}}")
@@ -352,21 +359,82 @@ def stage_report():
     print("\n".join(out))
 
 
+# The filters build_cbdb.py ships (#87), on a hit's features; books also need the exact 《》 test.
+SHIPPED = {
+    "person": ("Well-known people", lambda f: f["len"] >= 3 and f["aligned"] and f["docs"] >= 10 and f["dictword"]),
+    "office": ("Office titles, 3+ characters",
+               lambda f: f["len"] >= 3 and f["aligned"] and not f["word"].endswith(MODERN_TITLE)),
+    "book": ("Book titles in 《》", lambda f: True),
+}
+# Judged pools counted, as in #87's README table: the "fallback" pool over-represents hits no
+# dictionary has, so it is left out for offices (people need a dictionary word anyway); every
+# judged 《》 title counts.
+SHIPPED_POOLS = {"person": ("always", "target"), "office": ("always", "target"),
+                 "book": ("always", "fallback", "target")}
+
+
+def in_title_marks(sent, at, length):
+    """The hit is a whole title in 《》, or the book before a · (《新唐书·地理志》)."""
+    return sent[at - 1:at] == "《" and sent[at + length:at + length + 1] in ("》", "·")
+
+
+def stage_shipped():
+    """The README's accuracy table: taps per 1,000 with a hit the shipped
+    filters keep (from OUT's taps), and the judged hits (from JUDGED, the
+    SHIPPED_POOLS) that those filters still keep with OUT's CBDB copy: a word that copy
+    lacks, or whose features change (a person's records), drops out."""
+    d = load_taps()
+    n = len(d["taps"])
+    with open(os.path.join(JUDGED, "sample.pickle"), "rb") as f:
+        rows = pickle.load(f)
+    verdict = {}
+    for p in glob.glob(os.path.join(JUDGED, "judge", "verdicts-*.tsv")):
+        for r in csv.DictReader(open(p, encoding="utf-8"), delimiter="\t", quoting=csv.QUOTE_NONE):
+            verdict[int(r["id"])] = r["verdict"].strip().lower()
+    print(f"{d['cbdb']}: {n:,} taps; verdicts from {os.path.relpath(JUDGED, ROOT)}\n")
+    print("| Category | Right | Shows on (taps per 1,000) |\n|---|---|---|")
+    for cat, (label, fn) in SHIPPED.items():
+        def keep(h):
+            f = features(cat, h, d["info"])
+            return fn(f) and (cat != "book" or in_title_marks(h["sent"], h["at"], h["len"]))
+        shown = sum(1 for t in d["taps"] if any(cat in h["cats"] and keep(h) for h in t["hits"]))
+        judged = right = 0
+        for r in rows:
+            if (r["cat"] != cat or r["id"] not in verdict or r["pool"] not in SHIPPED_POOLS[cat]
+                    or r["word"] not in d["info"][cat]):
+                continue
+            at = r["context"].index("【")
+            sent = r["context"].replace("【", "", 1).replace("】", "", 1)
+            h = {"word": r["word"], "len": r["len"], "aligned": r["aligned"], "cedict": r["dictword"],
+                 "other": False, "sent": sent, "at": at}
+            if keep(h):
+                judged += 1
+                right += verdict[r["id"]] == "yes"
+        pct = f" ({100 * right / judged:.0f}%)" if judged and right < judged else ""
+        print(f"| {label} | {right} of {judged}{pct} | {1000 * shown / n:.1f} |")
+
+
 def main():
+    global CBDB, OUT
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", choices=["taps", "sample", "sample2", "report"])
+    ap.add_argument("stage", choices=["taps", "sample", "sample2", "report", "shipped"])
+    ap.add_argument("--cbdb", help=f"the CBDB SQLite copy for taps (default: {os.path.relpath(CBDB, ROOT)})")
+    ap.add_argument("--out", help=f"where taps.pickle goes (default: {os.path.relpath(OUT, ROOT)})")
     ap.add_argument("--per-book", type=int, default=3000)
     ap.add_argument("--always", type=int, default=120)
     ap.add_argument("--fallback", type=int, default=60)
     ap.add_argument("--target", type=int, default=100)
     ap.add_argument("--seed", type=int, default=87)
     args = ap.parse_args()
+    CBDB, OUT = args.cbdb or CBDB, args.out or OUT
     if args.stage == "taps":
         stage_taps(args.per_book, args.seed)
     elif args.stage == "sample":
         stage_sample(args.always, args.fallback, args.seed)
     elif args.stage == "sample2":
         stage_sample2(args.target, args.seed)
+    elif args.stage == "shipped":
+        stage_shipped()
     else:
         stage_report()
 

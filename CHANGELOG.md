@@ -7,6 +7,14 @@
   "Jointly Manager of Affairs with the Secretariat-Chancellery", not "...Secretariat-Ch"), and
   end in "…" where they are visibly cut. Stray "=" and "/" at the end of glosses are gone
   (392 office titles change; rebuild the CBDB file to get them) (#89).
+- `tools/build_cbdb.py` builds from CBDB's standalone release CBDB_20250520 (146 MB download,
+  1.75 GB unpacked, into `build/sources/cbdb-standalone/`) instead of the newest weekly snapshot,
+  because only data within the standalone release is CC BY-NC-SA 4.0 and may be adapted. It stops
+  on any copy whose people count isn't the standalone release's (649,533), and the file's `meta`
+  names the release, the licence and what the build changes. The file now has 398 people (was 381,
+  none lost), 25,667 office titles (was 25,822) and 33,323 book titles (was 35,297); in the 52
+  test books, 45 of 6,979 《》 book-title taps lose their entry. Rebuild the CBDB file to get
+  it (#92).
 
 ## 2.29.0 (2026-11-26)
 
