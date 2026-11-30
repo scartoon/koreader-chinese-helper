@@ -14,6 +14,15 @@ seconds from MOE's downloads (kept in `build/sources/moe-official/`); run it aft
 rebuild, since its covered flags come from CC-CEDICT. They are CC BY-ND: never change MOE's
 tables, only the plugin's own key tables and the Lua that displays them.
 
+## Third-party data
+
+Anything built from third-party data that might ship in a release is built from the version whose
+licence already allows redistribution (for CBDB, the standalone release, not the Hugging Face
+snapshot); record that version and licence in the build script, the file's `meta` and the README.
+If you can't confirm which version is redistributable, stop and ask Simon before building further.
+Asking the data owner for permission is the exception, only when a brief says so. Full rule:
+`docs/roadmap.md`, Shared rules 2 and 3.
+
 ## Release routine
 
 Every release, after the version bump (`_meta.lua` and `main.lua`) and its `CHANGELOG.md` section

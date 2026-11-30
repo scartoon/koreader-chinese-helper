@@ -31,24 +31,39 @@ sessions. Phase 5 (a README pass) was added after phase 4.
    forms the popup deliberately shows (觀 in 观's breakdown). There, the form
    is the whole point.
 2. **Licences.** Bundle only redistributable data (CC BY-SA, LGPL, MIT, Unicode
-   licence). Data that can't be redistributed (CC BY-ND, scraped text) follows
-   the existing MOE/CBDB/Moegirlpedia pattern: a `tools/build_*.py` script, the
-   output never committed or released, a switch under **Fallback
+   licence; CC BY-NC-SA, which is non-commercial and share-alike, with its
+   licence and credit file shipped next to the data in `data/`). CC BY-ND data
+   is bundled only unmodified, as MOE's dictionaries are since 2.28.0. Data
+   that can't be redistributed (scraped text, or terms that forbid it) follows
+   the existing CBDB/Xinhua/Moegirlpedia pattern: a `tools/build_*.py` script,
+   the output never committed or released, a switch under **Fallback
    dictionaries**, a **Status** line, and a README entry with the source link
    and one copy-paste command that works for a user who has just cloned the
-   repo. A user must be able to add each optional source trivially.
-3. **Everything happens at build time.** No Python or OpenCC on the device.
+   repo. A user must be able to add each optional source trivially. CBDB moves
+   out of this list once #91 bundles it.
+3. **Licence first, for anything that might be bundled.** Before building
+   anything from third-party data that could ship in a release, find the
+   version of that data whose licence already allows redistribution, and build
+   from it. For CBDB that means the standalone release (CC BY-NC-SA 4.0), not
+   the newer Hugging Face snapshot. Record the version and its licence in the
+   build script, the file's `meta` and the README. If you can't confirm which
+   version is redistributable (a page blocks automated fetches, the terms are
+   unclear), **stop and ask Simon** before building further. Don't carry the
+   question forward to a later step. Asking a data owner for permission is the
+   exception: only when the redistributable version lacks something that
+   matters, and only when the brief says so.
+4. **Everything happens at build time.** No Python or OpenCC on the device.
    The plugin is Lua reading SQLite.
-4. **Screen budget.** Boox Go 7, 7-inch e-ink. The popup must stay readable at
+5. **Screen budget.** Boox Go 7, 7-inch e-ink. The popup must stay readable at
    the default popup text size (60%). New content goes behind a button or a
    "more" view rather than making every popup long.
-5. **Honest markers.** Never show a stronger claim than the data supports (the
+6. **Honest markers.** Never show a stronger claim than the data supports (the
    1.4.0 principle). Label sources the way the popup already does (small grey
    label).
-6. **Readings are untouched** unless a phase says otherwise. MOE and the new
+7. **Readings are untouched** unless a phase says otherwise. MOE and the new
    chengyu sources never decide readings. Show that the reading tables are
    unchanged (same checksum, as in 1.5.0).
-7. **Release process.** Version in `_meta.lua` and `main.lua`, CHANGELOG entry
+8. **Release process.** Version in `_meta.lua` and `main.lua`, CHANGELOG entry
    with measurements in the style of earlier entries, README updated,
    `tools/check.sh` and CI passing, tested on the Boox over adb
    (`tools/deploy.sh`), GitHub release with the database zip.
