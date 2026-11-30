@@ -38,7 +38,7 @@ MB = 1_000_000
 #        glob of the downloaded source)
 DICTS = {
     "xinhua": ("Xinhua idioms", "build_xinhua.py", 10, 0, 14.9, "xinhua/idiom.json"),
-    "cbdb": ("CBDB", "build_cbdb.py", 140, 590, 8.7, "cbdb/db/*"),
+    "cbdb": ("CBDB", "build_cbdb.py", 146, 1750, 8.4, "cbdb-standalone/*.db"),
     "moegirl": ("Moegirlpedia slang", "build_moegirl.py", 1400, 0, 0.1,
                 "moegirl/zhmoegirl-20230507-alpha.slob"),
 }

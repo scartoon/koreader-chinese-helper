@@ -6,14 +6,20 @@ Database (CBDB).
     .venv/bin/python tools/build_cbdb.py            # -> build/chinesehelper-cbdb.sqlite
     .venv/bin/python tools/build_cbdb.py --push     # ... and adb push it to the device
 
-The source is CBDB's SQLite release on Hugging Face (cbdb/cbdb-sqlite, about
-110 MB zipped, 590 MB unzipped), downloaded into build/sources/cbdb/ when
-missing. CBDB's data licensing terms
-(https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms) put the data of
-the standalone release under CC BY-NC-SA 4.0 and add CBDB's own
-non-commercial, no-redistribution terms beyond it. So this file is never
-committed, never part of a release, and never shared: you build it yourself,
-for your own device. The plugin works without it.
+The source is CBDB's standalone release CBDB_20250520 as SQLite, from CBDB's
+Hugging Face history folder (cbdb/cbdb-sqlite,
+history/CBDB_20250520/CBDB_20250520.7z: 146 MB, 1.75 GB unpacked), pinned by
+name and checksum and downloaded into build/sources/cbdb-standalone/ when
+missing. It is not the newest weekly snapshot: under CBDB's data licensing
+terms (https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms) only data
+within the current standalone release (CBDB BJ 20260602: 649,533 people) is
+CC BY-NC-SA 4.0, which allows adaptations like this file; data beyond it may
+not be adapted or redistributed (#92). CBDB BJ 20260602 added no people to
+CBDB_20250520, and the build stops unless BIOG_MAIN has exactly
+STANDALONE_PEOPLE rows: update RELEASE_* and STANDALONE_* together when CBDB
+publishes a new standalone release. `--source` takes another copy of the same
+release. The file is still yours to build, for your own device, and not to be
+shared (#91 decides on bundling it). The plugin works without it.
 
 On the device it goes in KOReader's data folder:
 
@@ -52,25 +58,39 @@ character's CC-CEDICT reading with the same letters (单 shan -> Shàn,
 """
 import argparse
 import collections
-import json
 import os
 import re
 import sqlite3
+import shutil
+import subprocess
 import sys
-import urllib.request
-import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fallback_sources  # noqa: E402
 from simplify import Simplifier  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC_DIR = os.path.join(ROOT, "build", "sources", "cbdb")
-LATEST = "https://huggingface.co/datasets/cbdb/cbdb-sqlite/resolve/main/latest.json"
+SRC_DIR = os.path.join(ROOT, "build", "sources", "cbdb-standalone")
+# The standalone release the file is built from (#92), and the current standalone release whose
+# published volume bounds the CC BY-NC-SA 4.0 data
+# (https://cbdb.hsites.harvard.edu/download-cbdb-standalone-database).
+RELEASE = "CBDB_20250520"
+RELEASE_DATE = "2025-05-20"
+RELEASE_URL = ("https://huggingface.co/datasets/cbdb/cbdb-sqlite/resolve/main/history/"
+               "CBDB_20250520/CBDB_20250520.7z")
+RELEASE_SHA256 = "3c402a1d2d54b1b8bed9cebe7b8738305cd15b9cab220fc6a4da719fa9c70c87"   # of the .7z
+STANDALONE = "CBDB BJ 20260602"
+STANDALONE_PEOPLE = 649_533   # BIOG_MAIN rows of the current standalone release
 DEFAULT_OUT = os.path.join(ROOT, "build", "chinesehelper-cbdb.sqlite")
 DEFAULT_DB = os.path.join(ROOT, "chinesehelper.koplugin", "data", "chinesehelper.sqlite")
 DEFAULT_MOE = os.path.join(ROOT, "chinesehelper.koplugin", "data", "moe", "moe.sqlite")
-LICENSE = ("CBDB (China Biographical Database), CC BY-NC-SA 4.0 and the CBDB Data Licensing Terms. "
+LICENSE_NAME = "CC BY-NC-SA 4.0"
+CHANGES = ("people, office titles and book titles selected and condensed into one entry per name; tones "
+           "added to CBDB's pinyin from CC-CEDICT; simplified headwords and text added for simplified display")
+LICENSE = (f"CBDB (China Biographical Database: Harvard University, Academia Sinica, Peking University), "
+           f"standalone release {RELEASE}, within the current standalone release {STANDALONE} "
+           f"({STANDALONE_PEOPLE:,} people). Licence: {LICENSE_NAME} (CBDB Data Licensing Terms, section 1). "
+           f"Changed by koreader-chinese-helper: {CHANGES}. "
            "For your own use: do not distribute this file.")
 
 PERSON_MIN_RECORDS = 10     # CBDB records (offices, entries, names, addresses ...) a person needs
@@ -93,34 +113,50 @@ CUT_ENDINGS = ("of", "the", "and", "for", "at", "in", "to", "a", "an", "on", "wi
 HAN = fallback_sources.han_word
 
 
+def unpack(archive, dest):
+    """Unpack a .7z with bsdtar (macOS, the BSDs; Linux: libarchive-tools) or 7-Zip."""
+    if shutil.which("bsdtar"):
+        cmd = ["bsdtar", "-xf", archive, "-C", dest]
+    elif shutil.which("7z") or shutil.which("7zz"):
+        cmd = [shutil.which("7z") or shutil.which("7zz"), "x", "-y", f"-o{dest}", archive]
+    else:
+        sys.exit(f"Can't unpack {archive}: install bsdtar (Debian, Ubuntu: sudo apt install libarchive-tools) "
+                 "or 7-Zip, or unpack it yourself and pass the .db file with --source.")
+    print(f"Unpacking {os.path.relpath(archive)} (1.75 GB)")
+    subprocess.run(cmd, check=True)
+
+
 def find_source(src_dir):
-    """The CBDB SQLite file (and latest.json's metadata), downloading and
-    unzipping the release named in latest.json when it is not there yet."""
+    """The SQLite file of the pinned standalone release, downloaded, checked
+    and unpacked into `src_dir` when it is not there yet."""
     os.makedirs(src_dir, exist_ok=True)
-    info_path = os.path.join(src_dir, "latest.json")
-    if not os.path.exists(info_path):
-        req = urllib.request.Request(LATEST, headers={"User-Agent": "koreader-chinese-helper build script"})
-        with urllib.request.urlopen(req, timeout=60) as r, open(info_path, "wb") as f:
-            f.write(r.read())
-    with open(info_path, encoding="utf-8") as f:
-        info = json.load(f)
-    db = os.path.join(src_dir, "db", info["sqlite_filename"])
+    db = os.path.join(src_dir, f"{RELEASE}.db")
+    if os.path.exists(db):
+        return db
+    archive = os.path.join(src_dir, f"{RELEASE}.7z")
+    if not os.path.exists(archive):
+        fallback_sources.download_file(RELEASE_URL, archive)
+    sha = fallback_sources.sha256_of(archive)
+    if sha != RELEASE_SHA256:
+        sys.exit(f"{archive} has SHA-256 {sha}, not {RELEASE}'s {RELEASE_SHA256}: delete it and run again.")
+    unpack(archive, src_dir)
     if not os.path.exists(db):
-        zpath = os.path.join(src_dir, os.path.basename(info["huggingface_path"]))
-        if not os.path.exists(zpath):
-            fallback_sources.download_file(info["huggingface_url"], zpath)
-        print(f"Unzipping {os.path.relpath(zpath)}")
-        with zipfile.ZipFile(zpath) as z:
-            member = next(n for n in z.namelist() if n.endswith(info["sqlite_filename"]))
-            os.makedirs(os.path.dirname(db), exist_ok=True)
-            with z.open(member) as src, open(db + ".part", "wb") as out:
-                while True:
-                    chunk = src.read(1 << 20)
-                    if not chunk:
-                        break
-                    out.write(chunk)
-            os.replace(db + ".part", db)
-    return db, info
+        sys.exit(f"{archive} did not unpack to {db}")
+    return db
+
+
+def check_release(con, src):
+    """Stop unless `con` is within the standalone release: BIOG_MAIN must have
+    exactly its published volume (CBDB's condition for using its data)."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'OFFICE_CODES'").fetchone():
+        sys.exit(f"{src} has no OFFICE_CODES table: is it CBDB?")
+    n = con.execute("SELECT count(*) FROM BIOG_MAIN").fetchone()[0]
+    if n != STANDALONE_PEOPLE:
+        sys.exit(f"{src}: BIOG_MAIN has {n:,} people, but the standalone release {STANDALONE} has "
+                 f"{STANDALONE_PEOPLE:,}. Only data within the standalone release may be adapted (CBDB Data "
+                 f"Licensing Terms), so the file can't be built from this source. Use {RELEASE} (the default "
+                 "source); if CBDB has published a new standalone release, update RELEASE_* and STANDALONE_* "
+                 "in this script first.")
 
 
 # ---------------------------------------------------------------------------
@@ -438,8 +474,8 @@ def write_books(rows, simplifier):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", help="a CBDB SQLite file (default: the release in build/sources/cbdb/, "
-                                     "downloaded when missing)")
+    ap.add_argument("--source", help=f"a SQLite copy of the standalone release (default: {RELEASE} in "
+                                     "build/sources/cbdb-standalone/, downloaded when missing)")
     ap.add_argument("--db", default=DEFAULT_DB, help="the plugin database (CC-CEDICT and the other dictionaries); "
                                                   "taken from the latest release when missing")
     ap.add_argument("--moe", default=DEFAULT_MOE, help="the plugin's MOE data (moe.sqlite)")
@@ -448,13 +484,9 @@ def main():
     args = ap.parse_args()
     import opencc
     fallback_sources.ensure_db(args.db)
-    if args.source:
-        src, info = args.source, {}
-    else:
-        src, info = find_source(SRC_DIR)
+    src = args.source or find_source(SRC_DIR)
     con = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'OFFICE_CODES'").fetchone():
-        sys.exit(f"{src} has no OFFICE_CODES table: is it CBDB?")
+    check_release(con, src)
     t2s = opencc.OpenCC("t2s")
     simplifier = Simplifier("t2s")
     readings = Readings(args.db)
@@ -471,16 +503,17 @@ def main():
         (covered if r[0] in cedict or r[1] in cedict else rows).append(r)
     for k in sorted(stats):
         print(f"  {k}: {stats[k]:,}")
-    sha = info.get("sha256") or fallback_sources.sha256_of(src)
+    sha = fallback_sources.sha256_of(src)
     meta = {"fallback_sources": "cbdb", "cbdb_rows": str(len(rows) + len(covered)),
             "cbdb_people": str(len(people)), "cbdb_offices": str(len(offices)), "cbdb_books": str(len(books)),
-            "cbdb_file": os.path.basename(src), "cbdb_sha256": sha, "cbdb_date": info.get("generated_at_utc", ""),
-            "cbdb_url": info.get("huggingface_url", ""), "cbdb_license": LICENSE}
+            "cbdb_release": RELEASE, "cbdb_standalone": f"{STANDALONE} ({STANDALONE_PEOPLE:,} people)",
+            "cbdb_file": os.path.basename(src), "cbdb_sha256": sha, "cbdb_date": RELEASE_DATE,
+            "cbdb_url": RELEASE_URL, "cbdb_licence": LICENSE_NAME, "cbdb_changes": CHANGES,
+            "cbdb_license": LICENSE}
     fallback_sources.write_local_file(args.out, rows, meta, "CBDB", extra=write_books(books, simplifier),
                                       covered=covered)
     print(f"CBDB: {len(people):,} people, {len(offices):,} office titles, {len(books):,} book titles "
-          f"({len(covered):,} rows for words CC-CEDICT has) from {meta['cbdb_file']} "
-          f"({meta['cbdb_date'][:10] or 'date unknown'}), SHA-256 {sha}")
+          f"({len(covered):,} rows for words CC-CEDICT has) from {RELEASE} ({meta['cbdb_file']}, SHA-256 {sha})")
     print(f"Wrote {args.out} ({os.path.getsize(args.out) / 1e6:.1f} MB). {LICENSE}")
     fallback_sources.push_or_explain(args.out, args.push)
 
