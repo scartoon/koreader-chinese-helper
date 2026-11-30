@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Build the optional CBDB dictionary for your own device: well-known people,
-office titles of every dynasty and book titles, from the China Biographical
-Database (CBDB).
+"""Build the bundled CBDB dictionary: well-known people, office titles of
+every dynasty and book titles, from the China Biographical Database (CBDB).
 
-    .venv/bin/python tools/build_cbdb.py            # -> build/chinesehelper-cbdb.sqlite
-    .venv/bin/python tools/build_cbdb.py --push     # ... and adb push it to the device
+    .venv/bin/python tools/build_cbdb.py
+        # -> chinesehelper.koplugin/data/cbdb/chinesehelper-cbdb.sqlite and LICENSE.txt
 
 The source is CBDB's standalone release CBDB_20250520 as SQLite, from CBDB's
 Hugging Face history folder (cbdb/cbdb-sqlite,
@@ -18,13 +17,13 @@ not be adapted or redistributed (#92). CBDB BJ 20260602 added no people to
 CBDB_20250520, and the build stops unless BIOG_MAIN has exactly
 STANDALONE_PEOPLE rows: update RELEASE_* and STANDALONE_* together when CBDB
 publishes a new standalone release. `--source` takes another copy of the same
-release. The file is still yours to build, for your own device, and not to be
-shared (#91 decides on bundling it). The plugin works without it.
+release.
 
-On the device it goes in KOReader's data folder:
-
-    <KOReader data>/data/chinesehelper/chinesehelper-cbdb.sqlite
-    Android: /sdcard/koreader/data/chinesehelper/chinesehelper-cbdb.sqlite
+The file ships in the release zip (#91), in the plugin's data/cbdb/ with
+LICENSE.txt: CC BY-NC-SA 4.0, crediting CBDB and the release and listing our
+changes (CHANGES). Like data/moe/, the folder is not in git: run this after a
+database rebuild, since the covered flags and the people kept come from the
+plugin's other dictionaries.
 
 What is in it (#87; the categories and filters are the ones that were right
 about 90% of the time or better on judged taps in real books,
@@ -81,17 +80,18 @@ RELEASE_URL = ("https://huggingface.co/datasets/cbdb/cbdb-sqlite/resolve/main/hi
 RELEASE_SHA256 = "3c402a1d2d54b1b8bed9cebe7b8738305cd15b9cab220fc6a4da719fa9c70c87"   # of the .7z
 STANDALONE = "CBDB BJ 20260602"
 STANDALONE_PEOPLE = 649_533   # BIOG_MAIN rows of the current standalone release
-DEFAULT_OUT = os.path.join(ROOT, "build", "chinesehelper-cbdb.sqlite")
+DEFAULT_OUT = os.path.join(ROOT, "chinesehelper.koplugin", "data", "cbdb", "chinesehelper-cbdb.sqlite")
 DEFAULT_DB = os.path.join(ROOT, "chinesehelper.koplugin", "data", "chinesehelper.sqlite")
 DEFAULT_MOE = os.path.join(ROOT, "chinesehelper.koplugin", "data", "moe", "moe.sqlite")
 LICENSE_NAME = "CC BY-NC-SA 4.0"
+LICENSE_URI = "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+TERMS_URL = "https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms"
 CHANGES = ("people, office titles and book titles selected and condensed into one entry per name; tones "
            "added to CBDB's pinyin from CC-CEDICT; simplified headwords and text added for simplified display")
 LICENSE = (f"CBDB (China Biographical Database: Harvard University, Academia Sinica, Peking University), "
            f"standalone release {RELEASE}, within the current standalone release {STANDALONE} "
            f"({STANDALONE_PEOPLE:,} people). Licence: {LICENSE_NAME} (CBDB Data Licensing Terms, section 1). "
-           f"Changed by koreader-chinese-helper: {CHANGES}. "
-           "For your own use: do not distribute this file.")
+           f"Changed by koreader-chinese-helper: {CHANGES}.")
 
 PERSON_MIN_RECORDS = 10     # CBDB records (offices, entries, names, addresses ...) a person needs
 PERSON_SENSES = 3           # people shown under one name, then "+N more in CBDB"
@@ -472,6 +472,37 @@ def write_books(rows, simplifier):
     return extra
 
 
+def license_text(meta, name):
+    """data/cbdb/LICENSE.txt: the licence, the credit CBDB asks for, the
+    release and its checksum, and what we changed."""
+    return f"""CBDB data bundled with Chinese helper
+
+{name} in this folder is built from the China Biographical Database (CBDB),
+a project of Harvard University, Academia Sinica and Peking University:
+https://cbdb.hsites.harvard.edu/
+
+It is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+International licence (CC BY-NC-SA 4.0): {LICENSE_URI}
+under section 1 of CBDB's data licensing terms: {TERMS_URL}
+It is not under the plugin's GPL or the CC BY-SA licence of its other data. You may share
+and adapt it for non-commercial purposes, crediting CBDB, under the same licence.
+
+Source: CBDB's standalone release {RELEASE} ({RELEASE_DATE}), as SQLite
+  {RELEASE_URL}
+  Source file: {meta["cbdb_file"]}, SHA-256 {meta["cbdb_sha256"]}
+  All of it is within the current standalone release, {STANDALONE} ({STANDALONE_PEOPLE:,} people).
+
+Changes made by Chinese helper (https://github.com/scartoon/koreader-chinese-helper):
+  - only a selection: {int(meta["cbdb_people"]):,} well-known people, {int(meta["cbdb_offices"]):,} office titles
+    and {int(meta["cbdb_books"]):,} book titles (tools/build_cbdb.py decides which);
+  - each name condensed into one entry: a person's dynasty, dates, 字, 號, 諡, home town and
+    進士 year on one line; an office title's English translations with their dynasties,
+    cut at {OFFICE_CUT} characters;
+  - tones added to CBDB's pinyin from CC-CEDICT;
+  - simplified headwords and text added for simplified display.
+"""
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--source", help=f"a SQLite copy of the standalone release (default: {RELEASE} in "
@@ -479,8 +510,7 @@ def main():
     ap.add_argument("--db", default=DEFAULT_DB, help="the plugin database (CC-CEDICT and the other dictionaries); "
                                                   "taken from the latest release when missing")
     ap.add_argument("--moe", default=DEFAULT_MOE, help="the plugin's MOE data (moe.sqlite)")
-    ap.add_argument("--out", default=DEFAULT_OUT)
-    ap.add_argument("--push", action="store_true", help=f"adb push the file to {fallback_sources.DEVICE_DIR}/")
+    ap.add_argument("--out", default=DEFAULT_OUT, help="the file to write; LICENSE.txt goes next to it")
     args = ap.parse_args()
     import opencc
     fallback_sources.ensure_db(args.db)
@@ -514,8 +544,9 @@ def main():
                                       covered=covered)
     print(f"CBDB: {len(people):,} people, {len(offices):,} office titles, {len(books):,} book titles "
           f"({len(covered):,} rows for words CC-CEDICT has) from {RELEASE} ({meta['cbdb_file']}, SHA-256 {sha})")
-    print(f"Wrote {args.out} ({os.path.getsize(args.out) / 1e6:.1f} MB). {LICENSE}")
-    fallback_sources.push_or_explain(args.out, args.push)
+    with open(os.path.join(os.path.dirname(os.path.abspath(args.out)), "LICENSE.txt"), "w", encoding="utf-8") as f:
+        f.write(license_text(meta, os.path.basename(args.out)))
+    print(f"Wrote {args.out} ({os.path.getsize(args.out) / 1e6:.1f} MB) and LICENSE.txt. {LICENSE}")
 
 
 if __name__ == "__main__":

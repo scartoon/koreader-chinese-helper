@@ -261,8 +261,8 @@ end
 
 ------------------------------------------------------------------------
 -- Fallback dictionaries (Wiktionary and Wikipedia titles in the plugin
--- database; CBDB, MOE, the 成語典, Xinhua idioms and Moegirlpedia in the
--- user's optional files):
+-- database; MOE, the 成語典 and CBDB in the plugin's data/; Xinhua idioms
+-- and Moegirlpedia in the user's optional files):
 -- consulted only for candidate words CC-CEDICT has no row for, one source
 -- per word.
 ------------------------------------------------------------------------

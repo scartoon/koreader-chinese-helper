@@ -178,16 +178,18 @@ ChineseHelper.SOURCE_NAMES = { wikt = "Wiktionary", wp = "Wikipedia titles", cbd
 ChineseHelper.MOE_MODE_NAMES = { off = _("off"), fallback = _("fallback"), always = _("always") }
 -- Part of the plugin: Wiktionary and the Wikipedia titles in the plugin
 -- database's fallback table, MOE's two dictionaries in data/moe/ (#86,
--- tools/build_moe.py, ch_moe.lua).
-ChineseHelper.BUNDLED_SOURCES = { wikt = true, wp = true, moe = true, idioms = true }
+-- tools/build_moe.py, ch_moe.lua), CBDB in data/cbdb/ (#91,
+-- tools/build_cbdb.py).
+ChineseHelper.BUNDLED_SOURCES = { wikt = true, wp = true, moe = true, idioms = true, cbdb = true }
 ChineseHelper.MOE_SOURCES = { moe = "revised", idioms = "idioms" }
 -- Files the user builds and installs (licences that forbid distributing
--- them): tools/build_cbdb.py, build_xinhua.py, build_moegirl.py.
-ChineseHelper.LOCAL_FILES = { cbdb = "chinesehelper-cbdb.sqlite", xinhua = "chinesehelper-xinhua.sqlite",
-                              moegirl = "chinesehelper-moegirl.sqlite" }
--- The MOE files users built themselves before 2.28.0: ignored now (MOE is
--- bundled); Status says they can be deleted.
-ChineseHelper.OLD_MOE_FILES = { "chinesehelper-moe.sqlite", "chinesehelper-idioms.sqlite" }
+-- them): tools/build_xinhua.py, build_moegirl.py.
+ChineseHelper.LOCAL_FILES = { xinhua = "chinesehelper-xinhua.sqlite", moegirl = "chinesehelper-moegirl.sqlite" }
+-- Files users built themselves before the dictionary became part of the
+-- plugin (MOE in 2.28.0, CBDB in 2.30.0): ignored now; Status says they can
+-- be deleted. { file name, the dictionary's name }
+ChineseHelper.OLD_FILES = { { "chinesehelper-moe.sqlite", "MOE" }, { "chinesehelper-idioms.sqlite", "MOE" },
+                            { "chinesehelper-cbdb.sqlite", "CBDB" } }
 -- Fallback dictionaries whose files also hold idioms' short lines and Origin & Usage
 -- views (an idioms table) for words CC-CEDICT has.
 ChineseHelper.IDIOM_SOURCES = { idioms = true, xinhua = true }
@@ -249,16 +251,33 @@ function ChineseHelper:moeDb(source)
     return db or nil
 end
 
--- The MOE files built with tools/build_moe.py or build_idioms.py before
--- 2.28.0 that are still in KOReader's data folder: { path, ... }.
-function ChineseHelper:oldMoeFiles()
+-- The bundled CBDB data (data/cbdb/chinesehelper-cbdb.sqlite, #91).
+function ChineseHelper:cbdbPath()
+    return self.cbdb_path or (self.path .. "/data/cbdb/chinesehelper-cbdb.sqlite")
+end
+
+-- CBDB's database, opened on first use, or nil when the plugin's data/cbdb/
+-- is missing.
+function ChineseHelper:cbdbDb()
+    if session.cbdb_db == nil then
+        local db, err = require("ch_db").open(self:cbdbPath())
+        if not db then logger.warn("chinesehelper:", err) end
+        session.cbdb_db = db or false
+    end
+    return session.cbdb_db or nil
+end
+
+-- The files users built themselves before MOE (2.28.0) or CBDB (2.30.0)
+-- became part of the plugin that are still in KOReader's data folder:
+-- { {path, name}, ... }.
+function ChineseHelper:oldFiles()
     local ok, DataStorage = pcall(require, "datastorage")
     if not ok or not DataStorage then return {} end
     local out = {}
-    for _i, name in ipairs(ChineseHelper.OLD_MOE_FILES) do
-        local path = DataStorage:getDataDir() .. "/data/chinesehelper/" .. name
+    for _i, old in ipairs(ChineseHelper.OLD_FILES) do
+        local path = DataStorage:getDataDir() .. "/data/chinesehelper/" .. old[1]
         local f = io.open(path, "rb")
-        if f then f:close(); out[#out + 1] = path end
+        if f then f:close(); out[#out + 1] = { path, old[2] } end
     end
     return out
 end
@@ -267,6 +286,7 @@ end
 -- (not in this plugin database, or the user's file not installed).
 function ChineseHelper:sourceDb(source)
     if ChineseHelper.MOE_SOURCES[source] then return self:moeDb(source) end
+    if source == "cbdb" then return self:cbdbDb() end
     if ChineseHelper.BUNDLED_SOURCES[source] then
         local db = self:db()
         return db and listed(db, source) and db or nil
@@ -419,19 +439,16 @@ function ChineseHelper:fallbackStatus()
             m.wikt_dump or "?", m.wikt_rows or "?") end,
         wp = function(m) return T(_("Wikipedia titles: %1 (dump %2, %3 entries)"), state("wp"),
             m.wp_dump or "?", m.wp_rows or "?") end,
-        -- People, office titles and book titles (#87); a file built before
-        -- 2.29.0 has Ming office titles only, and no counts by kind.
+        -- People, office titles and book titles (#87), bundled since 2.30.0
+        -- (#91) under CC BY-NC-SA 4.0, whose credit and changes are in
+        -- data/cbdb/LICENSE.txt.
         cbdb = function(m)
-            if m.cbdb_people then
-                local line = T(_("CBDB: %1 (CBDB %2: %3 people, %4 office titles, %5 book titles)"), state("cbdb"),
-                    (m.cbdb_date or "?"):sub(1, 10), m.cbdb_people, m.cbdb_offices or "?", m.cbdb_books or "?")
-                if self.settings:fallbackEnabled("cbdb") then
-                    line = line .. "\n  " .. T(_("shown: %1"), ChineseHelper.MOE_MODE_NAMES[self.settings:cbdbMode()])
-                end
-                return line
+            local line = T(_("CBDB: %1 (CBDB %2: %3 people, %4 office titles, %5 book titles)"), state("cbdb"),
+                (m.cbdb_date or "?"):sub(1, 10), m.cbdb_people or "?", m.cbdb_offices or "?", m.cbdb_books or "?")
+            if self.settings:fallbackEnabled("cbdb") then
+                line = line .. "\n  " .. T(_("shown: %1"), ChineseHelper.MOE_MODE_NAMES[self.settings:cbdbMode()])
             end
-            return T(_("CBDB: %1 (CBDB %2, %3 Ming office titles; rebuild it for people and books)"), state("cbdb"),
-                (m.cbdb_date or "?"):sub(1, 10), m.cbdb_rows or "?")
+            return line
         end,
         -- MOE's two dictionaries (#86): version (the download's date), records,
         -- and MOE's attribution, which every copy must carry.
@@ -469,8 +486,14 @@ function ChineseHelper:fallbackStatus()
         lines[#lines + 1] = T(_("MOE's dictionaries: CC BY-ND 3.0 TW (%1), unmodified, with MOE's usage notes, in %2"),
             metaOf(self:sourceDb("moe")).license_uri or "?", self.path .. "/data/moe/")
     end
-    for _i, path in ipairs(self:oldMoeFiles()) do
-        lines[#lines + 1] = T(_("%1 is no longer used (MOE is part of the plugin now): you can delete it."), path)
+    if self:sourceDb("cbdb") then
+        local m = metaOf(self:sourceDb("cbdb"))
+        lines[#lines + 1] = T(_("CBDB: %1, built from CBDB's standalone release %2 with changes (LICENSE.txt in %3)"),
+            m.cbdb_licence or "?", m.cbdb_release or "?", self.path .. "/data/cbdb/")
+    end
+    for _i, old in ipairs(self:oldFiles()) do
+        lines[#lines + 1] = T(_("%1 is no longer used (%2 is part of the plugin now): you can delete it."),
+            old[1], old[2])
     end
     return lines
 end
@@ -878,7 +901,7 @@ function ChineseHelper:addToMainMenu(menu_items)
             },
             {
                 text = _("Dictionaries"),
-                help_text = _("CC-CEDICT always comes first. For a word it does not have, the popup shows the entry of the first other dictionary that has it, in the order set here (Order). MOE 重編國語辭典 can also be set to Always (its MOE for single characters and MOE for words items): under CC-CEDICT's entry for a character (or word) it has too, collapsed to a few lines ending in [Tap to show more]. CBDB is Always by default (its CBDB item): its entry for a well-known person, an office title or a book title in 《》 comes right after CC-CEDICT's. Every entry carries a small grey label naming its dictionary (CC-CEDICT's as CEDICT), unless Source labels is set to None. Wiktionary, the Wikipedia titles and MOE's two dictionaries (重編國語辭典 and 成語典) are part of the plugin; CBDB, Xinhua idioms and Moegirlpedia are files you build and install yourself (see the README)."),
+                help_text = _("CC-CEDICT always comes first. For a word it does not have, the popup shows the entry of the first other dictionary that has it, in the order set here (Order). MOE 重編國語辭典 can also be set to Always (its MOE for single characters and MOE for words items): under CC-CEDICT's entry for a character (or word) it has too, collapsed to a few lines ending in [Tap to show more]. CBDB is Always by default (its CBDB item): its entry for a well-known person, an office title or a book title in 《》 comes right after CC-CEDICT's. Every entry carries a small grey label naming its dictionary (CC-CEDICT's as CEDICT), unless Source labels is set to None. Wiktionary, the Wikipedia titles, MOE's two dictionaries (重編國語辭典 and 成語典) and CBDB are part of the plugin; Xinhua idioms and Moegirlpedia are files you build and install yourself (see the README)."),
                 sub_item_table = plugin:fallbackItems(apply, {
                     {
                         text_func = function()

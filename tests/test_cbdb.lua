@@ -68,7 +68,7 @@ end
 stub("ch_popup", Popup)
 
 local Plugin = dofile(PLUGIN_DIR .. "/main.lua")
-local plugin = Plugin:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH }
+local plugin = Plugin:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH, cbdb_path = TEST_CBDB_PATH }
 plugin:init()
 plugin.ui = { highlight = { onTranslateText = function() end } }
 local tap = plugin.tap
@@ -186,5 +186,20 @@ set("cbdb_mode", nil)
 set("fallback_cbdb", false)
 eq(cbdbWords(lookup("", "王", "安石")) .. cbdbWords(lookup("", "隋", "书", title)), "", "switched off")
 set("fallback_cbdb", true)
+
+-- Bundled since 2.30.0 (#91): Status names the licence and the release; a
+-- file a reader built before, left in KOReader's data folder, is not read
+-- and Status says it can be deleted.
+local status = table.concat(plugin:fallbackStatus(), "\n")
+assert(not status:find("no longer used", 1, true), status)
+assert(status:find("CBDB: CC BY-NC-SA 4.0, built from CBDB's standalone release CBDB_20250520 with changes (LICENSE.txt in "
+    .. PLUGIN_DIR .. "/data/cbdb/)", 1, true), status)
+local old_path = TEST_KOREADER_DIR .. "/data/chinesehelper/chinesehelper-cbdb.sqlite"
+local fh = assert(io.open(old_path, "wb")); fh:write("old"); fh:close()
+eq(cbdbWords(lookup("", "隋", "书", title)), "隋书", "the bundled file, not the old one")
+status = table.concat(plugin:fallbackStatus(), "\n")
+assert(status:find(old_path .. " is no longer used (CBDB is part of the plugin now): you can delete it.", 1, true), status)
+os.remove(old_path)
+eq(plugin:sourceDb("cbdb"), plugin:cbdbDb(), "read from the plugin's data/cbdb/")
 
 print("CBDB: ok")

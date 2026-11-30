@@ -66,6 +66,9 @@ function G.open(files)
                 -- Bundled (#86): the plugin's data/moe/.
                 db = assert(require("ch_moe").open(PLUGIN_DIR .. "/data/moe/moe.sqlite",
                     source == "moe" and "revised" or "idioms", SQ3))
+            elseif source == "cbdb" then
+                -- Bundled (#91): the plugin's data/cbdb/.
+                db = assert(DB.open(PLUGIN_DIR .. "/data/cbdb/chinesehelper-cbdb.sqlite", SQ3))
             elseif files[source] then
                 db = assert(DB.open(files[source], SQ3))
             end
@@ -311,7 +314,7 @@ return G
 '''
 
 FILES_DIR = os.path.join(ROOT, "build")
-LOCAL_SOURCES = ("cbdb", "xinhua", "moegirl")
+LOCAL_SOURCES = ("xinhua", "moegirl")
 
 
 def to_py(v):
