@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.29.1 (2026-11-29)
 
 - `tools/build_cbdb.py`: office glosses that CBDB cut at 50 characters are completed from a longer
   gloss of the same title (or the only one in CBDB) where there is one (同中书门下平章事, Tang:
