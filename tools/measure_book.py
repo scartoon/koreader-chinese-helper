@@ -1000,7 +1000,7 @@ def stage_eval():
 BUILT_ORDER = ["wikt", "cbdb", "moe", "wp", "moegirl"]   # the plugin's default priority
 BUILT_NEW = ["cbdb", "wp", "moegirl"]
 BUILT_FILES = {"wikt": DB, "wp": DB, "moe": MOE_FILE,
-               "cbdb": os.path.join(BUILD, "chinesehelper-cbdb.sqlite"),
+               "cbdb": os.path.join(ROOT, "chinesehelper.koplugin", "data", "cbdb", "chinesehelper-cbdb.sqlite"),
                "moegirl": os.path.join(BUILD, "chinesehelper-moegirl.sqlite")}
 
 

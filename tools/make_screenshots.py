@@ -20,9 +20,10 @@ SHOT_WORDS_FIRST=false takes them with Words first off (it is on by default sinc
 SHOT_NIGHT=true takes the shots in night mode, and SHOT_OUT=dir saves there
 instead of docs/.
 
-Needs the optional dictionaries (CBDB, MOE, 成語典, Xinhua, Moegirlpedia) in
-build/ and the same files on the device, and Wi-Fi on (the Translate &
-Analyze button shows only while connected). Written for a Boox Go 7 in
+Needs the optional dictionaries (Xinhua, Moegirlpedia) in build/ and the
+same files on the device (MOE, the 成語典 and CBDB are in the plugin's
+data/), and Wi-Fi on (the Translate & Analyze button shows only while
+connected). Written for a Boox Go 7 in
 landscape (1680x1264): tap positions are screen pixels for the book and
 reader settings below.
 

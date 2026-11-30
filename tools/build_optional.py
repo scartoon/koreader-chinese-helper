@@ -3,15 +3,14 @@
 (see the README's "Optional dictionaries"), each with its own script.
 
     .venv/bin/python tools/build_optional.py                 # Xinhua idioms
-    .venv/bin/python tools/build_optional.py --all           # ... and CBDB
-    .venv/bin/python tools/build_optional.py --only xinhua,cbdb # just these
     .venv/bin/python tools/build_optional.py --only moegirl  # Moegirlpedia (needs the slob reader)
+    .venv/bin/python tools/build_optional.py --only xinhua,moegirl  # both
     .venv/bin/python tools/build_optional.py --push          # ... and adb push each file to the device
 
-Names for --only: xinhua, cbdb, moegirl. (MOE's two dictionaries are part of
-the plugin since 2.28.0: tools/build_moe.py builds them for the release.) Moegirlpedia is built
-only when --only names it: it needs the slob reader (and ICU) and a 1.4 GB
-download.
+Names for --only: xinhua, moegirl. (MOE's two dictionaries are part of the
+plugin since 2.28.0 and CBDB since 2.30.0: tools/build_moe.py and
+build_cbdb.py build them for the release.) Moegirlpedia is built only when
+--only names it: it needs the slob reader (and ICU) and a 1.4 GB download.
 
 A file already in build/ is skipped (with --push it is still pushed); --force
 builds it again. Downloads go into build/sources/ and are reused. The plugin
@@ -38,12 +37,10 @@ MB = 1_000_000
 #        glob of the downloaded source)
 DICTS = {
     "xinhua": ("Xinhua idioms", "build_xinhua.py", 10, 0, 14.9, "xinhua/idiom.json"),
-    "cbdb": ("CBDB", "build_cbdb.py", 146, 1750, 8.4, "cbdb-standalone/*.db"),
     "moegirl": ("Moegirlpedia slang", "build_moegirl.py", 1400, 0, 0.1,
                 "moegirl/zhmoegirl-20230507-alpha.slob"),
 }
 DEFAULT = ["xinhua"]
-ALL = DEFAULT + ["cbdb"]
 # The release zip's size and the database unzipped from it.
 DB_DOWNLOAD, DB_DISK = 17, 36
 
@@ -74,14 +71,12 @@ def pick(args):
         if unknown:
             sys.exit(f"unknown dictionary: {', '.join(unknown)} (choose from {', '.join(DICTS)})")
         return list(dict.fromkeys(names))
-    return ALL if args.all else DEFAULT
+    return DEFAULT
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    group = ap.add_mutually_exclusive_group()
-    group.add_argument("--all", action="store_true", help="the recommended one and CBDB")
-    group.add_argument("--only", metavar="NAMES", help=f"comma-separated, from: {', '.join(DICTS)}")
+    ap.add_argument("--only", metavar="NAMES", help=f"comma-separated, from: {', '.join(DICTS)}")
     ap.add_argument("--force", action="store_true", help="build files that are already in build/ again")
     ap.add_argument("--push", action="store_true", help=f"adb push each file to {fallback_sources.DEVICE_DIR}/")
     args = ap.parse_args()

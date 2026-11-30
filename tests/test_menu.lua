@@ -59,7 +59,7 @@ G_reader_settings = {
 
 -- The plugin finds its database at <path>/data/chinesehelper.sqlite.
 local Plugin = dofile(PLUGIN_DIR .. "/main.lua")
-local plugin = Plugin:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH }
+local plugin = Plugin:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH, cbdb_path = TEST_CBDB_PATH }
 plugin:init()
 eq(plugin.settings:pinyinEnabled(), true)
 eq(plugin.settings:threshold(), 2500)
@@ -343,9 +343,10 @@ assert(math.abs(Annotator.lineHeightFor(64, 40, 85) - lh / 0.85) < 1e-9, "line s
 eq(Annotator.lineHeightFor(64, 80, 50), 3.0, "line height capped")
 
 -- Fallback dictionaries: Wiktionary and Wikipedia titles from the plugin
--- database, MOE's two from the plugin's data/moe/ (here a test file); CBDB,
--- Xinhua and Moegirlpedia from the user's files in KOReader's data folder
--- (here test files, tests/run.py), in the default order.
+-- database, MOE's two from the plugin's data/moe/ and CBDB from its
+-- data/cbdb/ (here test files); Xinhua and Moegirlpedia from the user's
+-- files in KOReader's data folder (here test files, tests/run.py), in the
+-- default order.
 local function names(list)
     local out = {}
     for _, s in ipairs(list) do out[#out + 1] = s.source end
@@ -432,7 +433,7 @@ local function texts(items)
     for _, it in ipairs(items) do out[#out + 1] = it.text_func() end
     return table.concat(out, " | ")
 end
-eq(texts(fb_item.sub_item_table), "Wiktionary | CBDB (your own file) | MOE 重編國語辭典"
+eq(texts(fb_item.sub_item_table), "Wiktionary | CBDB | MOE 重編國語辭典"
     .. " | MOE 成語典 | Xinhua idioms (your own file)"
     .. " | Wikipedia titles | Moegirlpedia slang (your own file)")
 for _, it in ipairs(fb_item.sub_item_table) do assert(it.enabled_func() and it.checked_func()) end
@@ -604,12 +605,13 @@ item("idioms").callback(); item("xinhua").callback()
 package.loaded["ch_popup"], package.loaded["ui/widget/textviewer"] = nil, nil
 
 -- No user files (a fresh session, with an empty data folder): the plugin's
--- own four, and the menu and Status say the rest are not installed.
+-- own five (CBDB too since 2.30.0, #91), and the menu and Status say the
+-- rest are not installed.
 data_dir = "/nonexistent-koreader"
 local Plugin2 = dofile(PLUGIN_DIR .. "/main.lua")
-local plugin2 = Plugin2:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH }
+local plugin2 = Plugin2:new{ path = PLUGIN_DIR, moe_path = TEST_MOE_PATH, cbdb_path = TEST_CBDB_PATH }
 plugin2:init()
-eq(names(plugin2:fallbackSources()), "wikt,moe,idioms,wp")
+eq(names(plugin2:fallbackSources()), "cbdb,wikt,moe,idioms,wp")
 local items2 = {}
 plugin2:addToMainMenu(items2)
 local dict_items = {}
@@ -620,26 +622,26 @@ for k, it in ipairs(items2.chinesehelper.sub_item_table[20].sub_item_table) do
     end
 end
 local cbdb_mode2 = table.remove(moe_modes2, 1)
-assert(not cbdb_mode2.enabled_func(), "CBDB's mode: greyed out without its file")
+assert(cbdb_mode2.enabled_func(), "CBDB's mode: CBDB is part of the plugin")
 for _, it in ipairs(moe_modes2) do assert(it.enabled_func(), "MOE's modes: MOE is part of the plugin") end
-eq(texts(dict_items), "CBDB (not installed) | Wiktionary | MOE 重編國語辭典"
+eq(texts(dict_items), "CBDB | Wiktionary | MOE 重編國語辭典"
     .. " | MOE 成語典 | Xinhua idioms (not installed)"
     .. " | Wikipedia titles | Moegirlpedia slang (not installed)")
-for _, k in ipairs({ 2, 3, 4, 6 }) do assert(dict_items[k].enabled_func() and dict_items[k].checked_func()) end
-for _, k in ipairs({ 1, 5, 7 }) do
+for _, k in ipairs({ 1, 2, 3, 4, 6 }) do assert(dict_items[k].enabled_func() and dict_items[k].checked_func()) end
+for _, k in ipairs({ 5, 7 }) do
     assert(not dict_items[k].enabled_func() and not dict_items[k].checked_func())
 end
 local status2 = table.concat(plugin2:fallbackStatus(), "\n")
-for _, line in ipairs({ "CBDB: not installed", "MOE 重編國語辭典: on (2026-09-29",
+for _, line in ipairs({ "CBDB: on (CBDB 2026-11-07", "MOE 重編國語辭典: on (2026-09-29",
                         "MOE 成語典: on (2026-09-29", "Xinhua idioms: not installed",
                         "Moegirlpedia slang: not installed" }) do
     assert(status2:find(line, 1, true), status2)
 end
--- The lookup: Wiktionary, MOE and Wikipedia.
+-- The lookup: CBDB, Wiktionary, MOE and Wikipedia.
 local fb2 = {}
 for _, r in ipairs(plugin2:fallbackLookup(Model.uncovered(texts_, rows))) do fb2[#fb2 + 1] = r.simp .. ":" .. r.source end
 table.sort(fb2)
-eq(table.concat(fb2, ","), "丁匠:moe,典史:moe,尚书省:wikt,玉石俱碎:idioms,红夷大炮:wp")
+eq(table.concat(fb2, ","), "丁匠:moe,典史:cbdb,尚书省:cbdb,玉石俱碎:idioms,红夷大炮:wp,试百户:cbdb")
 eq(plugin2:idiomLookup({ "一毛不拔" })["一毛不拔"].source, "idioms", "the 成語典 with no user files")
 -- One query for both: they share the plugin database.
 local pdb = plugin2:db()

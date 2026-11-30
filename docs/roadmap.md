@@ -35,12 +35,12 @@ sessions. Phase 5 (a README pass) was added after phase 4.
    licence and credit file shipped next to the data in `data/`). CC BY-ND data
    is bundled only unmodified, as MOE's dictionaries are since 2.28.0. Data
    that can't be redistributed (scraped text, or terms that forbid it) follows
-   the existing CBDB/Xinhua/Moegirlpedia pattern: a `tools/build_*.py` script,
+   the existing Xinhua/Moegirlpedia pattern: a `tools/build_*.py` script,
    the output never committed or released, a switch under **Fallback
    dictionaries**, a **Status** line, and a README entry with the source link
    and one copy-paste command that works for a user who has just cloned the
-   repo. A user must be able to add each optional source trivially. CBDB moves
-   out of this list once #91 bundles it.
+   repo. A user must be able to add each optional source trivially. (CBDB was
+   on this list until 2.30.0, when #91 bundled it under CC BY-NC-SA 4.0.)
 3. **Licence first, for anything that might be bundled.** Before building
    anything from third-party data that could ship in a release, find the
    version of that data whose licence already allows redistribution, and build

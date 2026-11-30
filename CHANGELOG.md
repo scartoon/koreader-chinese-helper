@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.30.0 (2026-11-29)
+
+CBDB comes with the plugin (#91)
+- The CBDB dictionary (398 well-known people, 25,667 office titles, 33,323 book titles, 8.4 MB) is
+  now in the release zip, in the plugin's `data/cbdb/`, so you no longer build it yourself. It is
+  built from CBDB's standalone release CBDB_20250520 and licensed CC BY-NC-SA 4.0 (non-commercial,
+  share-alike), not under the plugin's GPL; `data/cbdb/LICENSE.txt` credits CBDB (Harvard
+  University, Academia Sinica, Peking University), names the release and its checksum, and lists
+  what we changed. Status names the licence and the release.
+- A `chinesehelper-cbdb.sqlite` you built before, in KOReader's data folder, is no longer read,
+  and Status says you can delete it. The entries are the same as 2.29.1's.
+- `tools/build_optional.py` no longer builds CBDB (`--all` is gone; `--only` takes `xinhua` and
+  `moegirl`). `tools/build_cbdb.py` builds the bundled file and its `LICENSE.txt` for a release.
+- README: CBDB is listed as bundled everywhere, with its licence and changes under
+  [CBDB](README.md#cbdb).
+
 ## 2.29.1 (2026-11-29)
 
 - `tools/build_cbdb.py`: office glosses that CBDB cut at 50 characters are completed from a longer

@@ -42,9 +42,9 @@ Sources:
   wp    Chinese Wikipedia article titles with an English article, filtered
         to technology, engineering, military and history (CC BY-SA 4.0):
         the gloss is the English article's title.
-  (cbdb  CBDB's people, office titles and book titles (CC BY-NC-SA 4.0 and
-        CBDB's own terms): the user's own local file, never the release,
-        built by tools/build_cbdb.py.)
+  (cbdb  CBDB's people, office titles and book titles (CC BY-NC-SA 4.0):
+        bundled since 2.30.0 in the plugin's data/cbdb/, its own file in
+        this format: tools/build_cbdb.py.)
   moegirl  萌娘百科 (Moegirlpedia) internet-slang pages, the opening sentence
         or two (CC BY-NC-SA 3.0 CN): the user's own local file, never the
         release.
@@ -818,8 +818,9 @@ def forms_from_entries(entries):
 
 
 # ---------------------------------------------------------------------------
-# The user's own files (MOE, CBDB, Moegirlpedia): a fallback table and a meta
-# table, written by tools/build_moe.py, build_cbdb.py and build_moegirl.py.
+# Files of their own (CBDB, bundled; Xinhua and Moegirlpedia, the user's): a
+# fallback table and a meta table, written by tools/build_cbdb.py,
+# build_xinhua.py and build_moegirl.py.
 # ---------------------------------------------------------------------------
 
 DEVICE_DIR = "/sdcard/koreader/data/chinesehelper"

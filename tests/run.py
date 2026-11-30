@@ -85,9 +85,11 @@ class SQLiteBridge:
 
 
 def make_test_files(data_dir):
-    """Tiny files in the format of the user's own files (tools/build_moe.py,
-    build_cbdb.py, build_moegirl.py), written the way those scripts write
-    them, for the tests: <data_dir>/data/chinesehelper/chinesehelper-*.sqlite.
+    """Tiny files in the format of the user's own files (tools/build_xinhua.py,
+    build_moegirl.py), written the way those scripts write them, for the
+    tests: <data_dir>/data/chinesehelper/chinesehelper-*.sqlite; and of the
+    bundled CBDB and MOE data (build_cbdb.py, build_moe.py): <data_dir>/cbdb/
+    and <data_dir>/moe/.
 
     Which source has which word (the plugin database has Wiktionary's 尚书省
     and Wikipedia's 红夷大炮; CC-CEDICT has 东西):
@@ -116,7 +118,8 @@ def make_test_files(data_dir):
             ("典史", "典史", "dian shi", "", "Clerk／District Jailor (Ming office title)", "cbdb"),
             ("试百户", "試百戶", "shi bai hu", "", "office title (Ming)", "cbdb"),
         ], {"fallback_sources": "cbdb", "cbdb_rows": "5", "cbdb_people": "2", "cbdb_offices": "3",
-            "cbdb_books": "1", "cbdb_date": "2026-11-07T19:14:55Z"}),
+            "cbdb_books": "1", "cbdb_date": "2026-11-07T19:14:55Z",
+            "cbdb_release": "CBDB_20250520", "cbdb_licence": "CC BY-NC-SA 4.0"}),
         "moegirl": ([
             ("红夷大炮", "紅夷大炮", "hóng yí dà pào", "", "不是网络用语。", "moegirl"),
             ("问题不大", "問題不大", "wèn tí bù dà", "", "问题不大是一句网络流行语，现在十分常用。", "moegirl"),
@@ -145,6 +148,9 @@ def make_test_files(data_dir):
     cbdb_books = [("隋书", "隋書", "Suí Shū", "book title")]
     for source, (rows, meta) in files.items():
         path = os.path.join(folder, f"chinesehelper-{source}.sqlite")
+        if source == "cbdb":   # bundled since 2.30.0 (#91)
+            path = os.path.join(data_dir, "cbdb", "chinesehelper-cbdb.sqlite")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path):
             os.remove(path)
         extra = (lambda con, r=idioms[source]: chengyu.write_idioms(con, r)) if source in idioms else None
@@ -154,8 +160,9 @@ def make_test_files(data_dir):
                                               covered=cbdb_covered)
             continue
         fallback_sources.write_local_file(path, rows, meta, source, extra=extra)
-    # MOE's files as users built them before 2.28.0 (now ignored): none here.
-    for old in ("chinesehelper-moe.sqlite", "chinesehelper-idioms.sqlite"):
+    # MOE's and CBDB's files as users built them before 2.28.0 and 2.30.0
+    # (now ignored): none here.
+    for old in ("chinesehelper-moe.sqlite", "chinesehelper-idioms.sqlite", "chinesehelper-cbdb.sqlite"):
         if os.path.exists(os.path.join(folder, old)):
             os.remove(os.path.join(folder, old))
     if os.path.exists(os.path.join(data_dir, "moe-old.sqlite")):
@@ -270,6 +277,7 @@ def main():
         g.PY_MOE_REVISED_SQL = build_moe.revised_sql
         g.PY_MOE_IDIOMS_SQL = build_moe.idioms_sql
         g.TEST_MOE_PATH = os.path.join(test_data, "moe", "moe.sqlite")
+        g.TEST_CBDB_PATH = os.path.join(test_data, "cbdb", "chinesehelper-cbdb.sqlite")
         g.PY_COMPONENTS_SQL = build_db.COMPONENTS_SQL
         g.PY_NOTES_SQL = build_db.NOTES_SQL
         g.TEST_KOREADER_DIR = test_data
