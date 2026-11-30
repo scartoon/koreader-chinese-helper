@@ -142,22 +142,30 @@ part-of-speech line joined to the sense after it; the 成語典's short line and
 view, its editorial marks left out); `tests/test_moe_data.py` checks the stored fields against
 MOE's files with an independent reader.
 
-Not part of this data, never committed or released: three optional dictionaries that
-`tools/build_cbdb.py`, `tools/build_xinhua.py` and `tools/build_moegirl.py` build into separate
-files for the user's own device.
+**CBDB** (`chinesehelper.koplugin/data/cbdb/`: `chinesehelper-cbdb.sqlite` and `LICENSE.txt`,
+in the release zip since 2.30.0, not in git), built by `tools/build_cbdb.py`. Not under
+CC BY-SA: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/, with
+`LICENSE.txt` (credit, licence, release, checksum, changes) next to the file.
 
-- **CBDB**, the China Biographical Database (Harvard University, Academia Sinica, Peking
-  University) — https://cbdb.hsites.harvard.edu/ — its standalone release CBDB_20250520 as SQLite,
+- The China Biographical Database (Harvard University, Academia Sinica, Peking University) —
+  https://cbdb.hsites.harvard.edu/ — its standalone release CBDB_20250520 as SQLite,
   https://huggingface.co/datasets/cbdb/cbdb-sqlite/tree/main/history/CBDB_20250520, within the
-  current standalone release CBDB BJ 20260602 (649,533 people; the build checks the count).
-  Licence: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/ (section 1 of the
-  CBDB Data Licensing Terms, https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms); CBDB's
-  newer snapshots are not used. Until #91 the file is built by its user for personal,
-  non-commercial use and not shared. Used (#87, #89, #92): well-known people (`BIOG_MAIN` names of
-  3+ characters that another dictionary has, 10+ records), `OFFICE_CODES` names of 3+ characters
-  of every dynasty (modern titles left out) and `TEXT_CODES` titles of 2–8 characters, condensed
-  into one entry per name; tones added to CBDB's pinyin from CC-CEDICT; simplified headwords
-  (OpenCC `t2s`) and simplified text for simplified display.
+  current standalone release CBDB BJ 20260602 (649,533 people; the build checks the count),
+  which section 1 of the CBDB Data Licensing Terms,
+  https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms, puts under CC BY-NC-SA 4.0. CBDB's
+  newer snapshots are not used. CBDB confirmed non-commercial use on 2026-11-29 (#91).
+- Used (#87, #89, #92): well-known people (`BIOG_MAIN` names of 3+ characters that another
+  dictionary has, 10+ records), `OFFICE_CODES` names of 3+ characters of every dynasty (modern
+  titles left out, glosses cut at 50 characters) and `TEXT_CODES` titles of 2–8 characters,
+  condensed into one entry per name; tones added to CBDB's pinyin from CC-CEDICT; simplified
+  headwords (OpenCC `t2s`) and simplified text for simplified display.
+- Tables: `fallback` (people and offices; `covered` = 1 for headwords CC-CEDICT has),
+  `cbdb_books` and `meta` (release, file, SHA-256, counts, licence, changes).
+
+Not part of this data, never committed or released: two optional dictionaries that
+`tools/build_xinhua.py` and `tools/build_moegirl.py` build into separate files for the user's
+own device.
+
 - **Xinhua idioms**, `data/idiom.json` of chinese-xinhua — https://github.com/pwxcoo/chinese-xinhua
   (the repository's MIT licence covers its code; the text is scraped from a published
   dictionary). Used: idioms of 4–8 Han characters with their explanation, derivation and
@@ -218,17 +226,18 @@ wordfreq and pypinyin versions in the database's `meta` table; update this table
 the release database is rebuilt. mdbg.net, kaikki.org and dumps.wikimedia.org/zhwiki/latest/
 only serve the current files, so keep copies of them if an exact rebuild matters.
 
-MOE's dictionaries (`data/moe/`, bundled; `tools/build_moe.py` prints these):
+MOE's dictionaries and CBDB (`data/moe/` and `data/cbdb/`, bundled; `tools/build_moe.py` and `tools/build_cbdb.py` print these):
 
 | Dictionary | Built | Source | Records | Keys |
 |---|---|---|---|---|
 | 重編國語辭典修訂本 | 2026-11-26 | `dict_revised_2015_20260929.zip`, SHA-256 `65a24fff76d0fbfa078541f39761bb9f302bdf7ad6bb48be4ce1052d1b49f609` | 163,909 | 153,140 (90,519 not in CC-CEDICT) |
 | 成語典 | 2026-11-26 | `dict_idioms_2020_20260929.zip`, SHA-256 `33dc230ceb126cccfe3dc6e17e3b38b99618b8d6c6ff85ee911493065dc2850e` | 5,489 | 5,474 (3,705 not in CC-CEDICT) |
 
+| CBDB | 2026-11-29 | `CBDB_20250520.db` (standalone release CBDB_20250520), SHA-256 `58f2668e6a1b0b170d74be7b2ad6790eaac905763b0b0d4f0f360bea3d0e9aca` | 398 people, 25,667 office titles, 33,323 book titles | 209 for words CC-CEDICT has |
+
 For reference, the user files built here (not distributed):
 
 | File | Built | Source | Rows |
 |---|---|---|---|
-| CBDB | 2026-11-29 | `CBDB_20250520.db` (standalone release CBDB_20250520), SHA-256 `58f2668e6a1b0b170d74be7b2ad6790eaac905763b0b0d4f0f360bea3d0e9aca` | 398 people, 25,667 office titles, 33,323 book titles |
 | Xinhua idioms | 2026-11-13 | chinese-xinhua commit 8de1001 (2018-12-16), `idiom.json` SHA-256 `1d4b4f454ce1c416d6a1ab2369d6e66c0ff99e04390172eef70790499e21ce19` | 30,212 idioms (23,485 fallback rows) |
 | Moegirlpedia | 2026-11-12 | `zhmoegirl-20230507-alpha.slob` (snapshot 2023-05-07), SHA-256 `75e246cf8e601e389ff72edfe0ced2ded5095347f103316b282883c707af36f8` | 352 |

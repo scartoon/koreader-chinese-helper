@@ -14,6 +14,11 @@ seconds from MOE's downloads (kept in `build/sources/moe-official/`); run it aft
 rebuild, since its covered flags come from CC-CEDICT. They are CC BY-ND: never change MOE's
 tables, only the plugin's own key tables and the Lua that displays them.
 
+CBDB (`chinesehelper.koplugin/data/cbdb/`: `chinesehelper-cbdb.sqlite`, about 8 MB, and
+`LICENSE.txt`) is also only in the release zip, under CC BY-NC-SA 4.0. `tools/build_cbdb.py`
+builds it from CBDB's standalone release (kept in `build/sources/cbdb-standalone/`); run it after
+a database rebuild too, and keep `LICENSE.txt`'s list of changes true to what the build does.
+
 ## Third-party data
 
 Anything built from third-party data that might ship in a release is built from the version whose
@@ -35,8 +40,9 @@ are on `main`:
    zip -qr -X dist/chinesehelper.koplugin.zip chinesehelper.koplugin -x '*.DS_Store'
    ```
    Check its file list (`unzip -Z1`) against the previous release's asset: the Lua files, the
-   two license texts, `data/chinesehelper.sqlite` and `data/moe/` (`moe.sqlite`, `LICENSE.txt`
-   and MOE's four usage-note files), nothing else.
+   two license texts, `data/chinesehelper.sqlite`, `data/moe/` (`moe.sqlite`, `LICENSE.txt`
+   and MOE's four usage-note files) and `data/cbdb/` (`chinesehelper-cbdb.sqlite`,
+   `LICENSE.txt`), nothing else.
 3. `gh release create vX.Y.Z dist/chinesehelper.koplugin.zip --title "X.Y.Z: <short summary>"
    --notes-file <notes>`, where the notes are that version's `CHANGELOG.md` section without its
    heading.
