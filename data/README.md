@@ -147,16 +147,17 @@ Not part of this data, never committed or released: three optional dictionaries 
 files for the user's own device.
 
 - **CBDB**, the China Biographical Database (Harvard University, Academia Sinica, Peking
-  University) — https://cbdb.hsites.harvard.edu/ — its SQLite release,
-  https://huggingface.co/datasets/cbdb/cbdb-sqlite (via https://github.com/cbdb-project/cbdb_sqlite).
-  Licence: CBDB Data Licensing Terms, https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms
-  (CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/, for data within the
-  current standalone release; CBDB's own non-commercial, no-derivatives, no-redistribution terms
-  beyond it). The project applies the stricter terms: only the build script is distributed, and
-  the file is built by its user for personal, non-commercial use and never shared. Used: `OFFICE_CODES` rows of the Ming (`c_dy` 19) and Southern Ming (80): every name
-  and alternative name of 1–8 Han characters, under its traditional form and OpenCC `t2s`; CBDB's
-  English translation with "(Ming office title)" added, or "office title (Ming)" when CBDB has
-  none ("[Not Yet Translated]"); CBDB's toneless reading. Names CC-CEDICT has dropped.
+  University) — https://cbdb.hsites.harvard.edu/ — its standalone release CBDB_20250520 as SQLite,
+  https://huggingface.co/datasets/cbdb/cbdb-sqlite/tree/main/history/CBDB_20250520, within the
+  current standalone release CBDB BJ 20260602 (649,533 people; the build checks the count).
+  Licence: CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/ (section 1 of the
+  CBDB Data Licensing Terms, https://cbdb.hsites.harvard.edu/cbdb-data-licensing-terms); CBDB's
+  newer snapshots are not used. Until #91 the file is built by its user for personal,
+  non-commercial use and not shared. Used (#87, #89, #92): well-known people (`BIOG_MAIN` names of
+  3+ characters that another dictionary has, 10+ records), `OFFICE_CODES` names of 3+ characters
+  of every dynasty (modern titles left out) and `TEXT_CODES` titles of 2–8 characters, condensed
+  into one entry per name; tones added to CBDB's pinyin from CC-CEDICT; simplified headwords
+  (OpenCC `t2s`) and simplified text for simplified display.
 - **Xinhua idioms**, `data/idiom.json` of chinese-xinhua — https://github.com/pwxcoo/chinese-xinhua
   (the repository's MIT licence covers its code; the text is scraped from a published
   dictionary). Used: idioms of 4–8 Han characters with their explanation, derivation and
@@ -228,6 +229,6 @@ For reference, the user files built here (not distributed):
 
 | File | Built | Source | Rows |
 |---|---|---|---|
-| CBDB | 2026-11-12 | `cbdb_20261107.sqlite3` (generated 2026-11-07), SHA-256 `df3ee4961e7def9643ed78b967c753b560249e8e3c7aa660955bf598d9834e28` | 2,920 |
+| CBDB | 2026-11-29 | `CBDB_20250520.db` (standalone release CBDB_20250520), SHA-256 `58f2668e6a1b0b170d74be7b2ad6790eaac905763b0b0d4f0f360bea3d0e9aca` | 398 people, 25,667 office titles, 33,323 book titles |
 | Xinhua idioms | 2026-11-13 | chinese-xinhua commit 8de1001 (2018-12-16), `idiom.json` SHA-256 `1d4b4f454ce1c416d6a1ab2369d6e66c0ff99e04390172eef70790499e21ce19` | 30,212 idioms (23,485 fallback rows) |
 | Moegirlpedia | 2026-11-12 | `zhmoegirl-20230507-alpha.slob` (snapshot 2023-05-07), SHA-256 `75e246cf8e601e389ff72edfe0ced2ded5095347f103316b282883c707af36f8` | 352 |
