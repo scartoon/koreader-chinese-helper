@@ -54,6 +54,23 @@ local function unscaled(px)
     return px * 1000 / scaled
 end
 
+-- Tone marks (#94) are drawn this much larger than pinyin: at pinyin's size
+-- their ink is only about a third of it. They still fit the room pinyin has.
+Overlay.TONE_SCALE = 1.5
+
+-- The face for tone marks, cached like face().
+function Overlay:toneFace()
+    local name = self:resolveFaceName()
+    local px = math.floor(self.font_size * Overlay.TONE_SCALE + 0.5)
+    local key = tostring(name) .. "|" .. tostring(px)
+    if self._tone_face and self._tone_face_key == key then return self._tone_face end
+    local ok, face = pcall(Font.getFace, Font, name, unscaled(px))
+    if not ok or not face then ok, face = pcall(Font.getFace, Font, "cfont", unscaled(px)) end
+    if not ok or not face then return self:face() end
+    self._tone_face_key, self._tone_face = key, face
+    return face
+end
+
 -- Font objects are cached per (face, size): changing either takes effect at once.
 function Overlay:face()
     local name = self:resolveFaceName()
@@ -77,6 +94,49 @@ function Overlay:face()
     return face
 end
 
+-- The code points of a UTF-8 string.
+local function codepoints(s)
+    local out = {}
+    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        local c, n = ch:byte(1), #ch
+        local cp = n == 1 and c or (c % (2 ^ (7 - n))) -- lead byte bits
+        for k = 2, n do cp = cp * 64 + ch:byte(k) % 64 end
+        out[#out + 1] = math.floor(cp)
+    end
+    return out
+end
+Overlay.codepoints = codepoints
+
+-- How far the ink of tone mark `text` reaches above the baseline and below it
+-- (negative: it ends above the baseline), or nil. Cached per face.
+function Overlay:inkBounds(text, bold)
+    local face = self:toneFace()
+    if not face then return nil end
+    self._ink = self._ink_key == self._tone_face_key and self._ink or {}
+    self._ink_key = self._tone_face_key
+    local key = text .. (bold and "|b" or "")
+    local cached = self._ink[key]
+    if cached ~= nil then
+        if not cached then return nil end
+        return cached[1], cached[2]
+    end
+    local top, bottom
+    for _, cp in ipairs(codepoints(text)) do
+        if cp ~= 32 then
+            local ok, glyph = pcall(RenderText.getGlyph, RenderText, face, cp, bold)
+            if ok and glyph and glyph.bb and glyph.t then
+                local h = glyph.bb:getHeight()
+                if h > 0 then
+                    top = math.max(top or -math.huge, glyph.t)
+                    bottom = math.max(bottom or -math.huge, h - glyph.t)
+                end
+            end
+        end
+    end
+    self._ink[key] = top and { top, bottom } or false
+    return top, bottom
+end
+
 function Overlay:setGlosses(list, text_height)
     self.glosses = list or {}
     if text_height then self.text_height = text_height end
@@ -97,13 +157,15 @@ function Overlay:plan(max_x)
     if not face then return nil end
     local measured = {}
     for _, item in ipairs(self.glosses or {}) do
-        if item.box and item.text and item.text ~= "" then
+        -- draw: what is drawn when it is not the reading (a tone mark, #94).
+        local text = item.draw or item.text
+        if item.box and text and text ~= "" then
             local bold = item.special and self.special_style == "bold" or false
-            local ok, size = pcall(RenderText.sizeUtf8Text, RenderText, 0, max_x, face,
-                item.text, true, bold)
+            local ok, size = pcall(RenderText.sizeUtf8Text, RenderText, 0, max_x,
+                item.tone and self:toneFace() or face, text, true, bold)
             if ok and size then
                 measured[#measured + 1] = {
-                    text = item.text, box = item.box, rank = item.rank, tie = item.tie,
+                    text = text, box = item.box, rank = item.rank, tie = item.tie,
                     w = size.x, gloss = item,
                 }
             end
@@ -144,11 +206,18 @@ function Overlay:paintTo(bb, x, y)
     for _, entry in ipairs(self.placed) do
         local item = entry.item
         local descent, ascent = self._descent or 0, self._ascent or self.font_size
+        if item.gloss.tone then
+            -- A tone mark's ink ends where pinyin letters sit (the pinyin
+            -- baseline), whatever its height above its own baseline.
+            local top, bottom = self:inkBounds(item.text, item.gloss.special and self.special_style == "bold")
+            if top then ascent, descent = top, descent + bottom end
+        end
         local text_height = Layout.lineTextHeight(item.box, self.text_height, self.line_ratio)
         local baseline = Layout.pinyinBaseline(item.box, text_height, ascent, descent, self.gap)
         local px, py = x + math.floor(entry.x), y + math.floor(baseline)
         local bold = item.gloss.special and self.special_style == "bold" or false
-        pcall(RenderText.renderUtf8Text, RenderText, bb, px, py, face, item.text, true, bold, color)
+        pcall(RenderText.renderUtf8Text, RenderText, bb, px, py, item.gloss.tone and self:toneFace() or face,
+            item.text, true, bold, color)
         if item.gloss.special and self.special_style == "underline" then
             -- A thin rule just under the baseline (through descenders), clear
             -- of the character below.

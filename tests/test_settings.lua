@@ -151,3 +151,33 @@ st.values.chinesehelper_collapse_lines = 7; eq(s:collapseLines(), 2)
 s:setFallbackOrder({ "wp", "moe" })
 eq(st.values.chinesehelper_fallback_order, "wp,moe")
 eq(table.concat(s:fallbackOrder(), ","), "wp,moe,cbdb,wikt,idioms,xinhua,moegirl")
+
+-- Annotations (#94): Off / Pinyin / Tone marks over pinyin_enabled and
+-- annotation_style; old settings (pinyin_enabled alone) keep working.
+st = store{ chinesehelper_pinyin_enabled = true }
+s = Settings.new(st)
+eq(s:annotationState(), "pinyin", "an old setting: pinyin"); assert(s:toneModeEnabled(), "mode on by default")
+assert(not s:cornerCycleEnabled(), "corner off by default")
+eq(table.concat(s:annotationStates(), ","), "off,pinyin,tones")
+s:setAnnotationState("tones")
+eq(s:annotationState(), "tones"); assert(s:tonesShown())
+eq(st.values.chinesehelper_annotation_style, "tones"); eq(st.values.chinesehelper_pinyin_enabled, true)
+s:setAnnotationState("off")
+eq(s:annotationState(), "off"); eq(st.values.chinesehelper_annotation_style, "tones", "Off keeps the style")
+assert(not s:tonesShown())
+s:setAnnotationState("bogus"); eq(s:annotationState(), "pinyin", "anything else: pinyin")
+-- The cycle, from each state.
+s:setAnnotationState("off"); eq(s:nextAnnotationState(), "pinyin")
+s:setAnnotationState("pinyin"); eq(s:nextAnnotationState(), "tones")
+s:setAnnotationState("tones"); eq(s:nextAnnotationState(), "off")
+-- Tone marks mode off: as before; Tone marks chosen falls back to Pinyin,
+-- saved; the cycle is Off <-> Pinyin; tones cannot be set.
+s:setToneMode(false)
+assert(not s:toneModeEnabled()); eq(st.values.chinesehelper_tone_marks_mode, false)
+eq(s:annotationState(), "pinyin"); eq(st.values.chinesehelper_annotation_style, "pinyin")
+eq(table.concat(s:annotationStates(), ","), "off,pinyin")
+eq(s:nextAnnotationState(), "off"); s:setAnnotationState("off"); eq(s:nextAnnotationState(), "pinyin")
+s:setAnnotationState("tones"); eq(s:annotationState(), "pinyin", "no tone marks while the mode is off")
+-- A tones style saved by hand while the mode is off still reads as pinyin.
+st.values.chinesehelper_annotation_style = "tones"; eq(s:annotationStyle(), "pinyin")
+s:setToneMode(true); eq(s:annotationState(), "tones", "mode on again: the saved style")

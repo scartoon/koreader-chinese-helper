@@ -8,6 +8,10 @@ A mark is per character *and* reading, keyed by the character's simplified
 form, so 這 and 这 share one. The reading is toned pinyin as the plugin draws
 it (neutral tone unmarked: 了 le and 了 liǎo are separate marks).
 
+Tone marks (#94) have a second list of their own, in the same format
+(settings/chinesehelper_tone_marks.lua, Marks.new{ tone = true }): marking
+the tone of 行 háng known leaves its pinyin mark alone, and the reverse.
+
 The file (main.lua: settings/chinesehelper_marks.lua) holds
     { version = 1, marks = { ["行"] = { ["háng"] = "known" }, ... } }
 It is read once and written only after a real change, so a missing or
@@ -35,6 +39,7 @@ function Marks.new(opts)
         store = opts.store,
         simplify = opts.simplify or function(ch) return ch end,
         variants = opts.variants or function(s) return { s } end,
+        tone = opts.tone and true or false,  -- the tone marks list (#94): its own button wording
         marks = {},          -- key char -> { [reading] = state }
         forms = nil,         -- page form -> true: may key to a marked character
         remind_forms = nil,  -- page form -> true: may key to a character with a remind mark
@@ -265,10 +270,14 @@ the current settings without any mark (rare, or unusual in a special word).
 ]]
 function Marks:button(ch, reading, drawn_by_rule)
     local state = self:get(ch, reading)
-    if state == Marks.KNOWN then return { text = "Known " .. reading .. " " .. CHECK, next = nil, state = state } end
-    if state == Marks.REMIND then return { text = "Reminding " .. reading .. " " .. CHECK, next = nil, state = state } end
-    if drawn_by_rule then return { text = "I know " .. reading, next = Marks.KNOWN } end
-    return { text = "Remind me: " .. reading, next = Marks.REMIND }
+    -- The tone marks list (#94) says what it is about: "tone of háng".
+    local what = self.tone and ("tone of " .. reading) or reading
+    if state == Marks.KNOWN then return { text = "Known " .. what .. " " .. CHECK, next = nil, state = state } end
+    if state == Marks.REMIND then return { text = "Reminding " .. what .. " " .. CHECK, next = nil, state = state } end
+    if drawn_by_rule then
+        return { text = (self.tone and "I know the " or "I know ") .. what, next = Marks.KNOWN }
+    end
+    return { text = "Remind me: " .. what, next = Marks.REMIND }
 end
 
 return Marks

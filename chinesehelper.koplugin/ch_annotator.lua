@@ -15,6 +15,7 @@ local time = require("ui/time")
 
 local Overlay = require("ch_overlay")
 local Page = require("ch_page")
+local Tones = require("ch_tones")
 
 local Annotator = {}
 Annotator.__index = Annotator
@@ -206,10 +207,21 @@ function Annotator:refreshPage()
     local ok, err = pcall(function()
         local font_size = document:getFontSize()
         local page, scroll, key = self:position(document)
+        -- Tone marks (#94): their own marks list; the uncertainty pair is
+        -- resolved first and turned into marks after (Tones.label).
+        local tones = settings:tonesShown()
+        local uncertain = settings:uncertainMode()
+        local marks
+        if tones then
+            marks = self.plugin.toneMarks and self.plugin:toneMarks()
+        else
+            marks = self.plugin.marks and self.plugin:marks()
+        end
         local glosses, stats, items = Page.build(document, page, data, settings:threshold(),
-            settings:uncertainMode(), self.plugin:special(), scroll,
-            scroll and require("device").screen:getHeight() or nil, self.plugin.marks and self.plugin:marks(),
+            tones and Tones.resolveMode(uncertain) or uncertain, self.plugin:special(), scroll,
+            scroll and require("device").screen:getHeight() or nil, marks,
             settings:spokenTones())
+        if tones then glosses = Tones.apply(glosses, uncertain) end
         self.items, self.items_page = items, key
         self.overlay.special_style = settings:specialStyle()
         self.overlay.font_size = math.max(8, math.floor(font_size * settings:sizePercent() / 100 + 0.5))
@@ -217,6 +229,7 @@ function Annotator:refreshPage()
         self.overlay.line_ratio = Annotator.lineHeightFor(font_size, settings:sizePercent(),
             self:lineSpacingPercent()) * self:lineSpacingPercent() / 100
         self.overlay:setGlosses(glosses, font_size)
+        stats.annotated = #glosses
         stats.ms = time.to_ms(time.monotonic() - t0)
         self.last_stats = stats
         logger.dbg(string.format("chinesehelper: page %d: %d items, %d annotated in %.1f ms",

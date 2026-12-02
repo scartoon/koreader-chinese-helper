@@ -43,7 +43,7 @@ local ChineseHelper = WidgetContainer:extend{
     is_doc_only = true,
 }
 
-ChineseHelper.VERSION = "2.30.0"
+ChineseHelper.VERSION = "2.31.0"
 
 -- Opened once per KOReader session and shared by every book: the database
 -- handle, the resolver's tables and the special words.
@@ -528,9 +528,14 @@ end
 -- In KOReader's settings folder, never in the plugin's own: an update or
 -- tools/deploy.sh replaces the plugin folder whole.
 ChineseHelper.MARKS_FILE = "chinesehelper_marks.lua"
+ChineseHelper.TONE_MARKS_FILE = "chinesehelper_tone_marks.lua"   -- tone marks' own list (#94)
 
 function ChineseHelper.marksPath()
     return require("datastorage"):getSettingsDir() .. "/" .. ChineseHelper.MARKS_FILE
+end
+
+function ChineseHelper.toneMarksPath()
+    return require("datastorage"):getSettingsDir() .. "/" .. ChineseHelper.TONE_MARKS_FILE
 end
 
 --[[--
@@ -652,11 +657,23 @@ end
 
 -- The reader's reading marks, shared by every book for the session.
 function ChineseHelper:marks()
-    if session.marks then return session.marks end
+    if not session.marks then session.marks = self:newMarks(ChineseHelper.marksPath()) end
+    return session.marks
+end
+
+-- The tone marks' own known/remind list (#94), kept apart from the pinyin's.
+function ChineseHelper:toneMarks()
+    if not session.tone_marks then session.tone_marks = self:newMarks(ChineseHelper.toneMarksPath(), true) end
+    return session.tone_marks
+end
+
+-- The marks list in the file at `path` (tone: the tone marks list).
+function ChineseHelper:newMarks(path, tone)
     local Marks = require("ch_marks")
     local plugin = self
-    session.marks = Marks.new{
-        store = ChineseHelper.marksStore(ChineseHelper.marksPath()),
+    return Marks.new{
+        tone = tone,
+        store = ChineseHelper.marksStore(path),
         simplify = function(ch, reading)
             local db = plugin:db()
             return db and db:simplifiedOf(ch, reading) or ch
@@ -666,7 +683,6 @@ function ChineseHelper:marks()
             return db and db:formsOf(s) or { s }
         end,
     }
-    return session.marks
 end
 
 ------------------------------------------------------------------------
@@ -769,24 +785,82 @@ function ChineseHelper:addToMainMenu(menu_items)
         }
     end
 
+    -- Show pinyin, or with Tone marks mode on, Off / Pinyin / Tone marks (#94).
+    -- KOReader marks an item with a submenu "▸", so the submenu is there only
+    -- while the mode is on (syncAnnotations, also when the mode changes):
+    -- off, it is the plain checkbox it was before.
+    local function stateItems()
+        local items = {}
+        for _i, state in ipairs(settings:annotationStates()) do
+            items[#items + 1] = {
+                text = plugin:stateLabel(state),
+                checked_func = function() return settings:annotationState() == state end,
+                radio = true,
+                keep_menu_open = true,
+                callback = function(touchmenu)
+                    settings:setAnnotationState(state)
+                    apply(touchmenu)
+                end,
+            }
+        end
+        return items
+    end
+    local annotations_item = {
+        text_func = function()
+            if not settings:toneModeEnabled() then return _("Show pinyin") end
+            return T(_("Annotations: %1"), plugin:stateLabel(settings:annotationState()):lower())
+        end,
+        help_text_func = function()
+            if not settings:toneModeEnabled() then return nil end
+            return _("What is drawn above the characters chosen under Which characters: pinyin, or only its tone mark (ˉ ˊ ˇ ˋ, and · for the neutral tone). Spoken tones and the uncertainty setting apply to both. Tone marks have their own known and remind-me list.")
+        end,
+        checked_func = function() return settings:pinyinEnabled() end,
+        callback = function(touchmenu)
+            settings:set("pinyin_enabled", not settings:pinyinEnabled())
+            apply(touchmenu)
+        end,
+    }
+    local function syncAnnotations()
+        annotations_item.sub_item_table_func = settings:toneModeEnabled() and stateItems or nil
+    end
+    syncAnnotations()
+
     menu_items.chinesehelper = {
         text = _("Chinese helper"),
         sorting_hint = "tools",
         sub_item_table = {
-            {
-                text = _("Show pinyin"),
-                checked_func = function() return settings:pinyinEnabled() end,
-                callback = function(touchmenu)
-                    settings:set("pinyin_enabled", not settings:pinyinEnabled())
-                    apply(touchmenu)
-                end,
-            },
+            annotations_item,
             {
                 text = _("Tap characters for popup"),
                 help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it, with a button per word for KOReader's dictionary lookup. A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged."),
                 checked_func = function() return settings:popupEnabled() end,
                 callback = function()
                     settings:set("popup_enabled", not settings:popupEnabled())
+                    plugin.tap:update()
+                end,
+            },
+            {
+                text = _("Tone marks mode"),
+                help_text = _("Lets the page show tone marks above the characters instead of pinyin (Annotations: tone marks), with their own known and remind-me list. Off turns tone marks off entirely: Show pinyin is a plain on/off item again, the popup's mark buttons are about pinyin, and the corner square switches between off and pinyin only. Your tone marks list is kept for when you turn this on again."),
+                checked_func = function() return settings:toneModeEnabled() end,
+                callback = function()
+                    local shown = settings:tonesShown()
+                    settings:setToneMode(not settings:toneModeEnabled())
+                    syncAnnotations()
+                    -- Tone marks on the page go back to pinyin.
+                    if shown then refresh() end
+                end,
+            },
+            {
+                text = _("Bottom-left corner cycles annotations (2 cm)"),
+                help_text_func = function()
+                    local cycle = settings:toneModeEnabled() and _("off, pinyin, tone marks, then off again")
+                        or _("pinyin on and off")
+                    return T(_("A tap in a 2 cm square at the bottom-left corner of the screen switches annotations: %1. While this is on the square is reserved: a tap there never opens a popup, follows a link or highlight, or does KOReader's own corner or footer action. Off, nothing is reserved."), cycle)
+                end,
+                checked_func = function() return settings:cornerCycleEnabled() end,
+                callback = function()
+                    settings:set("corner_cycle", not settings:cornerCycleEnabled())
                     plugin.tap:update()
                 end,
                 separator = true,
@@ -1044,58 +1118,100 @@ function ChineseHelper.collapseLabel(n)
     return n == 1 and _("1 line") or T(_("%1 lines"), n)
 end
 
+-- "Off", "Pinyin" or "Tone marks" for an annotation state (#94).
+function ChineseHelper:stateLabel(state)
+    if state == Settings.STYLE_TONES then return _("Tone marks") end
+    if state == Settings.STYLE_PINYIN then return _("Pinyin") end
+    return _("Off")
+end
+
+-- The corner square's tap (#94): the next annotation state, saved, the page
+-- redrawn, and a short notification (KOReader's, as for gestures; none when
+-- the reader has turned those off).
+function ChineseHelper:cycleAnnotations()
+    local state = self.settings:nextAnnotationState()
+    self.settings:setAnnotationState(state)
+    self.annotator:apply()
+    local ok, Notification = pcall(require, "ui/widget/notification")
+    if ok and Notification and Notification.notify then
+        local text = state == Settings.STATE_OFF and _("Annotations off") or self:stateLabel(state)
+        pcall(Notification.notify, Notification, text, Notification.SOURCE_DISPATCHER)
+    end
+    return state
+end
+
 -- "Known & remind-me readings" (#26): the counts, the list (a tap clears
--- one mark), and Clear all (confirmed).
+-- one mark), and Clear all (confirmed). With Tone marks mode on (#94), the
+-- tone marks list too, labelled apart.
 function ChineseHelper:marksItem()
-    local plugin = self
-    local function counts()
-        local ok, marks = pcall(plugin.marks, plugin)
+    local plugin, settings = self, self.settings
+    local function counts(tone)
+        local ok, marks = pcall(tone and plugin.toneMarks or plugin.marks, plugin)
         if not ok then return 0, 0 end
         return marks:count()
+    end
+    local function listItems(tone)
+        local get = function() return tone and plugin:toneMarks() or plugin:marks() end
+        return {
+            {
+                text = tone and _("Show tone marks (tap one to clear it)") or _("Show marks (tap one to clear it)"),
+                enabled_func = function() local k, r = counts(tone); return k + r > 0 end,
+                callback = function(touchmenu) plugin:showMarks(touchmenu, tone) end,
+            },
+            {
+                text = tone and _("Clear all tone marks") or _("Clear all marks"),
+                enabled_func = function() local k, r = counts(tone); return k + r > 0 end,
+                keep_menu_open = true,
+                callback = function(touchmenu)
+                    local ConfirmBox = require("ui/widget/confirmbox")
+                    local known, remind = counts(tone)
+                    UIManager:show(ConfirmBox:new{
+                        text = T(tone and _("Clear all tone marks (%1 known, %2 remind)?")
+                            or _("Clear all marks (%1 known, %2 remind)?"), known, remind),
+                        ok_text = _("Clear all"),
+                        ok_callback = function()
+                            get():clearAll()
+                            plugin.annotator:refreshPage()
+                            if touchmenu and touchmenu.updateItems then touchmenu:updateItems() end
+                        end,
+                    })
+                end,
+            },
+        }
     end
     return {
         text_func = function()
             local known, remind = counts()
+            if settings:toneModeEnabled() then
+                local tk, tr = counts(true)
+                return T(_("Known & remind-me: readings %1 + %2, tones %3 + %4"), known, remind, tk, tr)
+            end
             return T(_("Known & remind-me readings: %1 known, %2 remind"), known, remind)
         end,
-        help_text = T(_("In a popup opened from the page, the button at the right of the title bar marks the tapped character in the reading it has there. I know: that reading never gets pinyin, at any threshold, in every book; its other readings are unchanged. Remind me: it always gets pinyin, at every occurrence, even when common. Tap the button again to clear the mark. The page changes at once. The marks are kept in %1, outside the plugin's folder, so updates and reinstalls keep them: back that file up to keep them, or copy it to another device."), ChineseHelper.marksPath()),
+        help_text_func = function()
+            local text = T(_("In a popup opened from the page, the button at the right of the title bar marks the tapped character in the reading it has there. I know: that reading never gets pinyin, at any threshold, in every book; its other readings are unchanged. Remind me: it always gets pinyin, at every occurrence, even when common. Tap the button again to clear the mark. The page changes at once. The marks are kept in %1, outside the plugin's folder, so updates and reinstalls keep them: back that file up to keep them, or copy it to another device."), ChineseHelper.marksPath())
+            if settings:toneModeEnabled() then
+                text = text .. "\n\n" .. T(_("With tone marks on the page, the button marks the tone instead (I know the tone of háng, Remind me: tone of háng), in a list of its own: a tone mark never changes a pinyin mark, or the reverse. Counts are known + remind. The tone marks are kept in %1."), ChineseHelper.toneMarksPath())
+            end
+            return text
+        end,
         keep_menu_open = true,
         separator = true,
         sub_item_table_func = function()
-            return {
-                {
-                    text = _("Show marks (tap one to clear it)"),
-                    enabled_func = function() local k, r = counts(); return k + r > 0 end,
-                    callback = function(touchmenu) plugin:showMarks(touchmenu) end,
-                },
-                {
-                    text = _("Clear all marks"),
-                    enabled_func = function() local k, r = counts(); return k + r > 0 end,
-                    keep_menu_open = true,
-                    callback = function(touchmenu)
-                        local ConfirmBox = require("ui/widget/confirmbox")
-                        local known, remind = counts()
-                        UIManager:show(ConfirmBox:new{
-                            text = T(_("Clear all marks (%1 known, %2 remind)?"), known, remind),
-                            ok_text = _("Clear all"),
-                            ok_callback = function()
-                                plugin:marks():clearAll()
-                                plugin.annotator:refreshPage()
-                                if touchmenu and touchmenu.updateItems then touchmenu:updateItems() end
-                            end,
-                        })
-                    end,
-                },
-            }
+            local items = listItems(false)
+            if settings:toneModeEnabled() then
+                for _i, item in ipairs(listItems(true)) do items[#items + 1] = item end
+            end
+            return items
         end,
     }
 end
 
 -- The list of marks, one line per character and reading; a tap clears that
--- mark and shows the list again.
-function ChineseHelper:showMarks(touchmenu)
+-- mark and shows the list again. tone: the tone marks list (#94).
+function ChineseHelper:showMarks(touchmenu, tone)
     local KeyValuePage = require("ui/widget/keyvaluepage")
-    local marks = self:marks()
+    local marks = tone and self:toneMarks() or self:marks()
     local plugin = self
     local page
     local kv = {}
@@ -1108,11 +1224,11 @@ function ChineseHelper:showMarks(touchmenu)
                 plugin.annotator:refreshPage()
                 if touchmenu and touchmenu.updateItems then touchmenu:updateItems() end
                 UIManager:close(page)
-                if #marks:list() > 0 then plugin:showMarks(touchmenu) end
+                if #marks:list() > 0 then plugin:showMarks(touchmenu, tone) end
             end,
         }
     end
-    page = KeyValuePage:new{ title = _("Known & remind-me readings"), kv_pairs = kv }
+    page = KeyValuePage:new{ title = tone and _("Known & remind-me tones") or _("Known & remind-me readings"), kv_pairs = kv }
     UIManager:show(page)
 end
 
