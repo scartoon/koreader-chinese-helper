@@ -40,7 +40,8 @@ Any mismatch stops the script; nothing is written for that shot.
 The device's settings.reader.lua and reading marks are backed up first
 (build/screenshots/) and restored at the end, even after an error: the shots
 use threshold 3,500 (the learner shots All), no marks (learner-known the
-LEARNER_KNOWN readings), night mode off and debug logging on. The book opens at an xpointer from a
+LEARNER_KNOWN readings; no tone marks either, #94), pinyin (learner-tones
+tone marks), night mode off and debug logging on. The book opens at an xpointer from a
 sidecar written here (font, size, margins), so pages and tap positions are
 the same on every run. Images are cropped, full width, and saved with 16
 grey levels.
@@ -202,6 +203,10 @@ SHOTS = {
     # character, then after the 80 commonest readings on the page are known.
     "learner": dict(page="aq59", threshold=0, drawn=AQ59_ALL, taps=[], frames=[(0, (440, 995))]),
     "learner-known": dict(page="aq59", threshold=0, known=LEARNER_KNOWN, taps=[], frames=[(0, (440, 995))]),
+    # Tone marks instead of pinyin (#94): the learner paragraph again, every
+    # character with only its tone mark (the gate checks the readings they
+    # come from).
+    "learner-tones": dict(page="aq59", threshold=0, tones=True, drawn=AQ59_ALL, taps=[], frames=[(0, (440, 995))]),
     # Classical mode (#53, #56): 之 in 窦武、陈蕃谋诛之 ("plotted to kill them"), its 文言
     # block first and in full, and the 文言 Mode ✓ button in the title bar.
     "classical": dict(page="sg1", classical=True, taps=[("之", 3, (1330, 1085), [
@@ -218,6 +223,8 @@ OPT_IN = {"translate-result"}   # never in a default run; see its SHOTS entry
 KOA_CHATS = "/sdcard/Download/xiaoshuo.sdr/koassistant_chats.lua"
 MARKS = "/sdcard/koreader/settings/chinesehelper_marks.lua"
 MARKS_BACKUP = os.path.join(WORK, "chinesehelper_marks.lua.backup")
+TONE_MARKS = "/sdcard/koreader/settings/chinesehelper_tone_marks.lua"   # #94: empty for every shot
+TONE_MARKS_BACKUP = os.path.join(WORK, "chinesehelper_tone_marks.lua.backup")
 
 
 def expected_drawn(shot):
@@ -286,7 +293,7 @@ def gate_shot(gate, name, shot):
     return popups, len(drawn.split()) if drawn else 0
 
 
-def settings_variant(original, pinyin=True, threshold=None, classical=False):
+def settings_variant(original, pinyin=True, threshold=None, classical=False, tones=False):
     """The user's settings.reader.lua with the shot settings."""
     keys = {"chinesehelper_threshold": THRESHOLD if threshold is None else threshold, "chinesehelper_pinyin_enabled": "true" if pinyin else "false",
             "chinesehelper_popup_enabled": "true", "chinesehelper_popup_text_pct": 60,
@@ -301,6 +308,9 @@ def settings_variant(original, pinyin=True, threshold=None, classical=False):
             "chinesehelper_head_forms": f'"{SHOT_HEADS}"',   # "Headwords" (#80)
             "chinesehelper_dict_text": f'"{SHOT_TEXT}"',   # the gate's (the default, #48)
             "chinesehelper_classical_mode": "true" if classical else "false",   # #53
+            "chinesehelper_tone_marks_mode": "true",   # #94
+            "chinesehelper_annotation_style": '"tones"' if tones else '"pinyin"',
+            "chinesehelper_corner_cycle": "false",
             "night_mode": "true" if os.environ.get("SHOT_NIGHT") == "true" else "false",
             "autowarmth_control_nightmode": "false",
             "debug": "true"}
@@ -353,8 +363,9 @@ def open_page(shot, original):
     page = PAGES[shot["page"]]
     adb("shell", "am", "force-stop", PACKAGE)
     push_text(settings_variant(original, pinyin=not shot.get("pinyin_off"), threshold=shot.get("threshold"),
-                               classical=bool(shot.get("classical"))), SETTINGS)
+                               classical=bool(shot.get("classical")), tones=bool(shot.get("tones"))), SETTINGS)
     push_text(marks_file(shot.get("known")), MARKS)
+    push_text(marks_file(None), TONE_MARKS)
     adb("shell", "mkdir", "-p", os.path.dirname(SIDECAR))
     push_text(sidecar(page["xp"]), SIDECAR)
     adb("logcat", "-c")
@@ -562,6 +573,9 @@ def main():
     if not os.path.exists(MARKS_BACKUP):
         adb("pull", MARKS, MARKS_BACKUP, check=False)
     marks_existed = os.path.exists(MARKS_BACKUP)
+    if not os.path.exists(TONE_MARKS_BACKUP):
+        adb("pull", TONE_MARKS, TONE_MARKS_BACKUP, check=False)
+    tone_marks_existed = os.path.exists(TONE_MARKS_BACKUP)
     with open(BACKUP, encoding="utf-8") as f:
         original = f.read()
     adb("push", BOOK, DEVICE_BOOK)
@@ -597,6 +611,11 @@ def main():
             os.remove(MARKS_BACKUP)
         else:
             adb("shell", "rm", "-f", MARKS)
+        if tone_marks_existed:
+            adb("push", TONE_MARKS_BACKUP, TONE_MARKS)
+            os.remove(TONE_MARKS_BACKUP)
+        else:
+            adb("shell", "rm", "-f", TONE_MARKS)
         adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1", check=False)
         print("device settings restored")
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.31.0 (2026-12-02)
+
+Tone marks instead of pinyin, and a corner tap to switch (#94)
+- **Annotations: Off / Pinyin / Tone marks** replaces Show pinyin. With Tone marks, each
+  annotated character shows only its tone: ˉ ˊ ˇ ˋ, and · for the neutral tone, centred above it
+  and drawn 1.5 times the pinyin size. Which characters, spoken tones for 一 and 不 and When the
+  reading is uncertain apply as for pinyin; an uncertain pair whose readings share a tone (覃
+  qín/tán) gets its one mark under every setting, one whose tones differ (得 de/děi) gets both
+  (· ˇ), the most likely one's, or none. Line spacing is the same as with pinyin.
+- Tone marks have their own known and remind-me list, in
+  `koreader/settings/chinesehelper_tone_marks.lua`: with tone marks on the page, the popup's
+  button reads **I know the tone of háng** / **Remind me: tone of háng** and changes only that
+  list. Known & remind-me readings in the menu shows, lists and clears each list on its own.
+- **Bottom-left corner cycles annotations (2 cm)**, off by default: when on, a tap in a 2 cm
+  square at the bottom-left corner of the screen switches off → pinyin → tone marks → off, even
+  on a character, a link or a highlight, and before KOReader's own corner and status bar taps,
+  with KOReader's brief notification. Off, nothing is reserved.
+- **Tone marks mode**, on by default: off, the plugin works as before (Show pinyin on/off, the
+  pinyin mark button, the corner tap switching only off ↔ pinyin); the tone marks list is kept.
+  Turning it off while tone marks are shown goes back to pinyin.
+- Settings from earlier versions keep working: Show pinyin on is Annotations: pinyin.
+- README: [Tone marks](README.md#tone-marks), with a new screenshot (`docs/learner-tones.png`,
+  taken by `tools/make_screenshots.py learner-tones`).
+
 ## 2.30.0 (2026-11-29)
 
 CBDB comes with the plugin (#91)
