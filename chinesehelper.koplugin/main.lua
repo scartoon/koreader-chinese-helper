@@ -785,43 +785,51 @@ function ChineseHelper:addToMainMenu(menu_items)
         }
     end
 
+    -- Show pinyin, or with Tone marks mode on, Off / Pinyin / Tone marks (#94).
+    -- KOReader marks an item with a submenu "▸", so the submenu is there only
+    -- while the mode is on (syncAnnotations, also when the mode changes):
+    -- off, it is the plain checkbox it was before.
+    local function stateItems()
+        local items = {}
+        for _i, state in ipairs(settings:annotationStates()) do
+            items[#items + 1] = {
+                text = plugin:stateLabel(state),
+                checked_func = function() return settings:annotationState() == state end,
+                radio = true,
+                keep_menu_open = true,
+                callback = function(touchmenu)
+                    settings:setAnnotationState(state)
+                    apply(touchmenu)
+                end,
+            }
+        end
+        return items
+    end
+    local annotations_item = {
+        text_func = function()
+            if not settings:toneModeEnabled() then return _("Show pinyin") end
+            return T(_("Annotations: %1"), plugin:stateLabel(settings:annotationState()):lower())
+        end,
+        help_text_func = function()
+            if not settings:toneModeEnabled() then return nil end
+            return _("What is drawn above the characters chosen under Which characters: pinyin, or only its tone mark (ˉ ˊ ˇ ˋ, and · for the neutral tone). Spoken tones and the uncertainty setting apply to both. Tone marks have their own known and remind-me list.")
+        end,
+        checked_func = function() return settings:pinyinEnabled() end,
+        callback = function(touchmenu)
+            settings:set("pinyin_enabled", not settings:pinyinEnabled())
+            apply(touchmenu)
+        end,
+    }
+    local function syncAnnotations()
+        annotations_item.sub_item_table_func = settings:toneModeEnabled() and stateItems or nil
+    end
+    syncAnnotations()
+
     menu_items.chinesehelper = {
         text = _("Chinese helper"),
         sorting_hint = "tools",
         sub_item_table = {
-            -- Show pinyin, or with Tone marks mode on, Off / Pinyin / Tone marks (#94).
-            {
-                text_func = function()
-                    if not settings:toneModeEnabled() then return _("Show pinyin") end
-                    return T(_("Annotations: %1"), plugin:stateLabel(settings:annotationState()):lower())
-                end,
-                help_text_func = function()
-                    if not settings:toneModeEnabled() then return nil end
-                    return _("What is drawn above the characters chosen under Which characters: pinyin, or only its tone mark (ˉ ˊ ˇ ˋ, and · for the neutral tone). Spoken tones and the uncertainty setting apply to both. Tone marks have their own known and remind-me list.")
-                end,
-                checked_func = function() return settings:pinyinEnabled() end,
-                sub_item_table_func = function()
-                    if not settings:toneModeEnabled() then return nil end
-                    local items = {}
-                    for _i, state in ipairs(settings:annotationStates()) do
-                        items[#items + 1] = {
-                            text = plugin:stateLabel(state),
-                            checked_func = function() return settings:annotationState() == state end,
-                            radio = true,
-                            keep_menu_open = true,
-                            callback = function(touchmenu)
-                                settings:setAnnotationState(state)
-                                apply(touchmenu)
-                            end,
-                        }
-                    end
-                    return items
-                end,
-                callback = function(touchmenu)
-                    settings:set("pinyin_enabled", not settings:pinyinEnabled())
-                    apply(touchmenu)
-                end,
-            },
+            annotations_item,
             {
                 text = _("Tap characters for popup"),
                 help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it, with a button per word for KOReader's dictionary lookup. A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged."),
@@ -838,6 +846,7 @@ function ChineseHelper:addToMainMenu(menu_items)
                 callback = function()
                     local shown = settings:tonesShown()
                     settings:setToneMode(not settings:toneModeEnabled())
+                    syncAnnotations()
                     -- Tone marks on the page go back to pinyin.
                     if shown then refresh() end
                 end,

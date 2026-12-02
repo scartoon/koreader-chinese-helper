@@ -191,7 +191,7 @@ plugin.tap.update = function() end
 tone_item.callback()
 assert(not plugin.settings:toneModeEnabled() and not tone_item.checked_func())
 eq(pinyin_item.text_func(), "Show pinyin")
-eq(pinyin_item.sub_item_table_func(), nil, "a checkbox, not a submenu")
+eq(pinyin_item.sub_item_table_func, nil, "a checkbox, not a submenu (no ▸)")
 eq(pinyin_item.help_text_func(), nil)
 popup_item.callback()
 eq(plugin.settings:popupEnabled(), false); eq(plugin.settings:pinyinEnabled(), true)
