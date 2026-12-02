@@ -77,6 +77,49 @@ function Overlay:face()
     return face
 end
 
+-- The code points of a UTF-8 string.
+local function codepoints(s)
+    local out = {}
+    for ch in s:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        local c, n = ch:byte(1), #ch
+        local cp = n == 1 and c or (c % (2 ^ (7 - n))) -- lead byte bits
+        for k = 2, n do cp = cp * 64 + ch:byte(k) % 64 end
+        out[#out + 1] = math.floor(cp)
+    end
+    return out
+end
+Overlay.codepoints = codepoints
+
+-- How far the ink of `text` reaches above the baseline and below it (negative:
+-- it ends above the baseline, as a tone mark does), or nil. Cached per face.
+function Overlay:inkBounds(text, bold)
+    local face = self:face()
+    if not face then return nil end
+    self._ink = self._ink_key == self._face_key and self._ink or {}
+    self._ink_key = self._face_key
+    local key = text .. (bold and "|b" or "")
+    local cached = self._ink[key]
+    if cached ~= nil then
+        if not cached then return nil end
+        return cached[1], cached[2]
+    end
+    local top, bottom
+    for _, cp in ipairs(codepoints(text)) do
+        if cp ~= 32 then
+            local ok, glyph = pcall(RenderText.getGlyph, RenderText, face, cp, bold)
+            if ok and glyph and glyph.bb and glyph.t then
+                local h = glyph.bb:getHeight()
+                if h > 0 then
+                    top = math.max(top or -math.huge, glyph.t)
+                    bottom = math.max(bottom or -math.huge, h - glyph.t)
+                end
+            end
+        end
+    end
+    self._ink[key] = top and { top, bottom } or false
+    return top, bottom
+end
+
 function Overlay:setGlosses(list, text_height)
     self.glosses = list or {}
     if text_height then self.text_height = text_height end
@@ -97,13 +140,15 @@ function Overlay:plan(max_x)
     if not face then return nil end
     local measured = {}
     for _, item in ipairs(self.glosses or {}) do
-        if item.box and item.text and item.text ~= "" then
+        -- draw: what is drawn when it is not the reading (a tone mark, #94).
+        local text = item.draw or item.text
+        if item.box and text and text ~= "" then
             local bold = item.special and self.special_style == "bold" or false
             local ok, size = pcall(RenderText.sizeUtf8Text, RenderText, 0, max_x, face,
-                item.text, true, bold)
+                text, true, bold)
             if ok and size then
                 measured[#measured + 1] = {
-                    text = item.text, box = item.box, rank = item.rank, tie = item.tie,
+                    text = text, box = item.box, rank = item.rank, tie = item.tie,
                     w = size.x, gloss = item,
                 }
             end
@@ -144,6 +189,11 @@ function Overlay:paintTo(bb, x, y)
     for _, entry in ipairs(self.placed) do
         local item = entry.item
         local descent, ascent = self._descent or 0, self._ascent or self.font_size
+        if item.gloss.tone then
+            -- A tone mark sits on its own ink, just above the character.
+            local top, bottom = self:inkBounds(item.text, item.gloss.special and self.special_style == "bold")
+            if top then ascent, descent = top, bottom end
+        end
         local text_height = Layout.lineTextHeight(item.box, self.text_height, self.line_ratio)
         local baseline = Layout.pinyinBaseline(item.box, text_height, ascent, descent, self.gap)
         local px, py = x + math.floor(entry.x), y + math.floor(baseline)

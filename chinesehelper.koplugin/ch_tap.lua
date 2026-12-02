@@ -26,6 +26,7 @@ local T = require("ffi/util").template
 local Area = require("ch_area")
 local Components = require("ch_components")
 local Context = require("ch_context")
+local Corner = require("ch_corner")
 local Edge = require("ch_edge")
 local Model = require("ch_popup_model")
 local Marks = require("ch_marks")
@@ -90,17 +91,70 @@ function Tap:zone()
     }
 end
 
--- Register or unregister the zone to match the setting and the document.
+-- The bottom-left cycle square (#94, ch_corner.lua): a full-screen zone asked
+-- before every other tap zone (the plugin's own, links, highlights, the
+-- footer, KOReader's corner and page-turn taps), which takes only taps inside
+-- the square. Full-screen rather than a zone of the square's size, so the
+-- square stays 2 cm whatever the orientation.
+Tap.CORNER_ID = "chinesehelper_corner"
+
+function Tap:cornerZone()
+    local overrides = { Tap.ZONE_ID, "readerhighlight_tap", "tap_link" }
+    for _, id in ipairs(self:zone().overrides) do overrides[#overrides + 1] = id end
+    return {
+        id = Tap.CORNER_ID,
+        ges = "tap",
+        screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
+        overrides = overrides,
+        handler = function(ges) return self:onCornerTap(ges) end,
+    }
+end
+
+-- The square's side in pixels, from the screen's DPI.
+function Tap:cornerSize()
+    return Corner.px(Device.screen:getDPI())
+end
+
+function Tap:inCorner(pos)
+    local screen = Device.screen
+    return Corner.contains(pos.x, pos.y, screen:getWidth(), screen:getHeight(), self:cornerSize())
+end
+
+function Tap:onCornerTap(ges)
+    if not self.plugin.settings:cornerCycleEnabled() or not ges or not ges.pos then return false end
+    if not self:inCorner(ges.pos) then return false end
+    -- A tap while selecting text is ReaderHighlight's, as in onTap.
+    local highlight = self:ui().highlight
+    if highlight and (highlight.hold_pos or highlight.select_mode) then return false end
+    self.last_tap = string.format("(%d,%d) corner: cycle annotations", ges.pos.x, ges.pos.y)
+    self.plugin:cycleAnnotations()
+    return true
+end
+
+-- Register or unregister the zones to match the settings and the document.
 function Tap:update()
     local ui = self:ui()
     if not ui or not ui.registerTouchZones or not Device:isTouchDevice() then return end
-    local want = self.plugin.settings:popupEnabled() and self.plugin:isCompatibleDocument()
+    local compatible = self.plugin:isCompatibleDocument()
+    local want = self.plugin.settings:popupEnabled() and compatible
+    local want_corner = self.plugin.settings:cornerCycleEnabled() and compatible
+    local changed = false
     if want and not self.registered then
         ui:registerTouchZones({ self:zone() })
-        self.registered = true
+        self.registered, changed = true, true
     elseif not want and self.registered then
         ui:unRegisterTouchZones({ self:zone() })
-        self.registered = false
+        self.registered, changed = false, true
+    end
+    if self.corner_registered and (not want_corner or changed) then
+        ui:unRegisterTouchZones({ self:cornerZone() })
+        self.corner_registered = false
+    end
+    -- (Registered again after the tap zone changes, so its place before
+    -- that zone is set again.)
+    if want_corner and not self.corner_registered then
+        ui:registerTouchZones({ self:cornerZone() })
+        self.corner_registered = true
     end
 end
 
@@ -927,7 +981,10 @@ Tap.CLASSICAL_BUTTON = "文言 Mode"
 
 function Tap:markButtons(char, reading, get_popup, refresh)
     if not reading.chosen or reading.chosen == "" then return nil end
-    local ok, marks = pcall(self.plugin.marks, self.plugin)
+    -- With tone marks on the page (#94), the buttons are about the tone.
+    local list = self.plugin.settings:tonesShown() and self.plugin.toneMarks or self.plugin.marks
+    if not list then return nil end
+    local ok, marks = pcall(list, self.plugin)
     if not ok or not marks then return nil end
     local threshold = self.plugin.settings:threshold()
     local rank = reading.rank

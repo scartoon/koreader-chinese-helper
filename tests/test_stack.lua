@@ -544,6 +544,27 @@ do
         annotated = false, parent = p0, reading = { chosen = "tiè", rank = 6000 } }
     eq(nested.mark_buttons, nil, "nested: no mark buttons")
     p0.on_outside()
+    -- Tone marks on the page (#94): the buttons read and set the tone list,
+    -- worded for the tone; the pinyin list is left alone. Pinyin again: the
+    -- pinyin list's buttons.
+    local tone_fake = Marks.new{ tone = true, store = { read = function() return {}, false end,
+                                                         write = function() return true end,
+                                                         setAside = function() end } }
+    plugin.toneMarks = function() return tone_fake end
+    plugin.settings:setAnnotationState("tones")
+    p = page_popup("饕", { chosen = "tāo", rank = 6000 })
+    eq(labels(p), "文言 Mode | I know the tone of tāo")
+    p.mark_buttons[2].callback()
+    eq(tone_fake:get("饕", "tāo"), "known"); eq(fake:get("饕", "tāo"), nil, "the pinyin list untouched")
+    eq(labels(p), "文言 Mode | Known tone of tāo " .. CHECK)
+    p.on_outside()
+    plugin.settings:setAnnotationState("off")
+    p = page_popup("饕", { chosen = "tāo", rank = 6000 })
+    eq(labels(p), "文言 Mode | I know tāo", "annotations off: the pinyin list")
+    p.on_outside()
+    plugin.settings:set("annotation_style", nil)
+    plugin.settings:set("pinyin_enabled", nil)
+    plugin.toneMarks = nil
     plugin.annotator.refreshPage = real_refresh
     plugin.marks = nil
     plugin.settings:set("threshold", nil)

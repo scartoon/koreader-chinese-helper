@@ -37,7 +37,10 @@ Settings.UNCERTAIN_BEST = "best"
 Settings.UNCERTAIN_SKIP = "skip"
 
 Settings.DEFAULTS = {
-    pinyin_enabled = false,   -- "Show pinyin"
+    pinyin_enabled = false,   -- "Show pinyin": annotations on (pinyin or tone marks, #94)
+    annotation_style = "pinyin", -- what is drawn when on: "pinyin" or "tones" (#94)
+    tone_marks_mode = true,   -- "Tone marks mode" (#94): off, the plugin is as before 2.31.0
+    corner_cycle = false,     -- "Bottom-left corner cycles annotations" (#94)
     popup_enabled = true,     -- "Tap characters for popup"
     threshold = 3500,
     size_pct = 40,
@@ -109,7 +112,68 @@ function Settings:set(key, value)
 end
 
 -- Typed getters, with out-of-range values brought back to something valid.
+-- Annotations on, pinyin or tone marks (the name is from before #94).
 function Settings:pinyinEnabled() return self:get("pinyin_enabled") == true end
+
+-- Annotation states (#94): Off, Pinyin, Tone marks.
+Settings.STATE_OFF, Settings.STYLE_PINYIN, Settings.STYLE_TONES = "off", "pinyin", "tones"
+
+function Settings:toneModeEnabled() return self:get("tone_marks_mode") == true end
+function Settings:cornerCycleEnabled() return self:get("corner_cycle") == true end
+
+-- What is drawn when annotations are on: "tones" only with Tone marks mode on.
+function Settings:annotationStyle()
+    if self:toneModeEnabled() and self:get("annotation_style") == Settings.STYLE_TONES then
+        return Settings.STYLE_TONES
+    end
+    return Settings.STYLE_PINYIN
+end
+
+-- "off", "pinyin" or "tones".
+function Settings:annotationState()
+    if not self:pinyinEnabled() then return Settings.STATE_OFF end
+    return self:annotationStyle()
+end
+
+-- Are tone marks on the page now?
+function Settings:tonesShown() return self:annotationState() == Settings.STYLE_TONES end
+
+-- The states in cycle order: Off, Pinyin, then Tone marks when its mode is on.
+function Settings:annotationStates()
+    if self:toneModeEnabled() then
+        return { Settings.STATE_OFF, Settings.STYLE_PINYIN, Settings.STYLE_TONES }
+    end
+    return { Settings.STATE_OFF, Settings.STYLE_PINYIN }
+end
+
+-- Off keeps the style, so Pinyin or Tone marks is still known.
+function Settings:setAnnotationState(state)
+    if state == Settings.STATE_OFF then
+        self:set("pinyin_enabled", false)
+        return
+    end
+    if state ~= Settings.STYLE_TONES or not self:toneModeEnabled() then state = Settings.STYLE_PINYIN end
+    if self:get("annotation_style") ~= state then self:set("annotation_style", state) end
+    if not self:pinyinEnabled() then self:set("pinyin_enabled", true) end
+end
+
+-- The state after the current one in the corner's cycle (it is not saved).
+function Settings:nextAnnotationState()
+    local states, current = self:annotationStates(), self:annotationState()
+    for i, state in ipairs(states) do
+        if state == current then return states[i % #states + 1] end
+    end
+    return states[1]
+end
+
+-- Tone marks mode off with Tone marks chosen: back to Pinyin.
+function Settings:setToneMode(on)
+    self:set("tone_marks_mode", on and true or false)
+    if not on and self:get("annotation_style") == Settings.STYLE_TONES then
+        self:set("annotation_style", Settings.STYLE_PINYIN)
+    end
+end
+
 function Settings:popupEnabled() return self:get("popup_enabled") == true end
 function Settings:specialEnabled() return self:get("special") == true end
 function Settings:componentsEnabled() return self:get("components") == true end

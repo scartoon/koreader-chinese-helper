@@ -69,8 +69,10 @@ local menu_items = {}
 plugin:addToMainMenu(menu_items)
 local entry = assert(menu_items.chinesehelper, "menu entry not registered")
 eq(entry.sorting_hint, "tools")
-eq(entry.sub_item_table[1].text, "Show pinyin")
+eq(entry.sub_item_table[1].text_func(), "Annotations: pinyin", "Tone marks mode on by default (#94)")
 eq(entry.sub_item_table[2].text, "Tap characters for popup")
+eq(entry.sub_item_table[3].text, "Tone marks mode")
+eq(entry.sub_item_table[4].text, "Bottom-left corner cycles annotations (2 cm)")
 
 local count = 0
 local function walk(items)
@@ -83,19 +85,29 @@ local function walk(items)
     end
 end
 walk(entry.sub_item_table)
-eq(count, 21 + 8 + 2 + 5 + 3 + 3 + 5 + 9 + 5 + 4 + 8 + 3 + 13 + 3 + 1 + 4, "menu size")   -- popup text size: 9 choices (#81); headwords: 4 choices (#80); frequency ranks: 2 choices; spoken tones: 3 choices; dictionaries: labels (2), order, collapse (4), 7 dictionaries, MOE's two modes (3 each), dictionary text (3), Classical mode (1), CBDB's mode (1 + 3, #88)
+eq(count, 23 + 8 + 2 + 5 + 3 + 3 + 5 + 9 + 5 + 4 + 8 + 3 + 13 + 3 + 1 + 4, "menu size")   -- popup text size: 9 choices (#81); headwords: 4 choices (#80); frequency ranks: 2 choices; spoken tones: 3 choices; dictionaries: labels (2), order, collapse (4), 7 dictionaries, MOE's two modes (3 each), dictionary text (3), Classical mode (1), CBDB's mode (1 + 3, #88)
 
 -- Reading marks (#26): right after the special readings, the counts in its
 -- label, the file named in its help; its sub-items list and clear.
-local marks_item = entry.sub_item_table[9]
-eq(marks_item.text_func(), "Known & remind-me readings: 0 known, 0 remind")
-assert(marks_item.help_text:find("chinesehelper_marks.lua", 1, true), marks_item.help_text)
+local marks_item = entry.sub_item_table[11]
+eq(marks_item.text_func(), "Known & remind-me: readings 0 + 0, tones 0 + 0")
+assert(marks_item.help_text_func():find("chinesehelper_marks.lua", 1, true))
+assert(marks_item.help_text_func():find("chinesehelper_tone_marks.lua", 1, true), "the tone marks file (#94)")
 local marks_sub = marks_item.sub_item_table_func()
-eq(#marks_sub, 2)
-assert(not marks_sub[1].enabled_func() and not marks_sub[2].enabled_func(), "nothing to list or clear yet")
+eq(#marks_sub, 4)
+eq(marks_sub[3].text, "Show tone marks (tap one to clear it)"); eq(marks_sub[4].text, "Clear all tone marks")
+for _, item in ipairs(marks_sub) do assert(not item.enabled_func(), "nothing to list or clear yet") end
+-- Tone marks mode off: as before #94.
+plugin.settings:setToneMode(false)
+eq(marks_item.text_func(), "Known & remind-me readings: 0 known, 0 remind")
+eq(#marks_item.sub_item_table_func(), 2)
+assert(not marks_item.help_text_func():find("tone_marks", 1, true))
+plugin.settings:setToneMode(true)
+assert(Plugin.toneMarksPath() ~= Plugin.marksPath())
+assert(Plugin.toneMarksPath():find("settings/chinesehelper_tone_marks.lua", 1, true))
 
 -- Character components: on by default, a toggle.
-local comp_item = entry.sub_item_table[13]
+local comp_item = entry.sub_item_table[15]
 eq(comp_item.text, "Show character components")
 assert(plugin.settings:componentsEnabled() and comp_item.checked_func())
 comp_item.callback()
@@ -104,7 +116,7 @@ comp_item.callback()
 assert(plugin.settings:componentsEnabled())
 
 -- Words first (#71): on by default, a toggle, right after components.
-local wf_item = entry.sub_item_table[14]
+local wf_item = entry.sub_item_table[16]
 eq(wf_item.text, "Words first")
 assert(wf_item.help_text:find("above the character's own entry", 1, true), wf_item.help_text)
 assert(plugin.settings:wordsFirst() and wf_item.checked_func())
@@ -114,7 +126,7 @@ wf_item.callback()
 assert(plugin.settings:wordsFirst())
 
 -- The tapped character's frequency rank (#17): on by default, a toggle, right after Words first.
-local rank_item = entry.sub_item_table[15]
+local rank_item = entry.sub_item_table[17]
 eq(rank_item.text, "Show character frequency rank")
 assert(plugin.settings:charRankEnabled() and rank_item.checked_func())
 rank_item.callback()
@@ -124,7 +136,7 @@ assert(plugin.settings:charRankEnabled())
 
 -- Headwords (#80): right after the rank, four radio choices, the default
 -- simplified • traditional; a saved old checkbox off reads as simplified only.
-local heads_item = entry.sub_item_table[16]
+local heads_item = entry.sub_item_table[18]
 eq(heads_item.text_func(), "Headwords: simplified • traditional")
 local heads_labels = {}
 for _, item in ipairs(heads_item.sub_item_table) do
@@ -148,7 +160,7 @@ plugin.settings:set("trad_heads", nil)
 assert(heads_item.help_text:find("As written only", 1, true))
 
 -- The context line and the page underline: on by default, each its own toggle.
-local ctx_item, ul_item = entry.sub_item_table[17], entry.sub_item_table[18]
+local ctx_item, ul_item = entry.sub_item_table[19], entry.sub_item_table[20]
 eq(ctx_item.text, "Show the text around the character in the popup")
 eq(ul_item.text, "Underline the tapped character on the page")
 assert(plugin.settings:contextEnabled() and ctx_item.checked_func())
@@ -161,7 +173,7 @@ ctx_item.callback(); ul_item.callback()
 assert(plugin.settings:contextEnabled() and plugin.settings:underlineEnabled())
 
 -- "Try to match the book's font": on by default, a toggle, with help text.
-local font_item = entry.sub_item_table[19]
+local font_item = entry.sub_item_table[21]
 eq(font_item.text, "Try to match the book's font")
 assert(font_item.help_text:find("font menu", 1, true), font_item.help_text)
 assert(plugin.settings:matchBookFont() and font_item.checked_func())
@@ -170,9 +182,17 @@ assert(not plugin.settings:matchBookFont() and not font_item.checked_func())
 font_item.callback()
 assert(plugin.settings:matchBookFont())
 
--- The two toggles are independent.
+-- The two toggles are independent (Tone marks mode off: Show pinyin is the
+-- plain on/off item it was before #94).
 local pinyin_item, popup_item = entry.sub_item_table[1], entry.sub_item_table[2]
+local tone_item, corner_item = entry.sub_item_table[3], entry.sub_item_table[4]
+local real_update = plugin.tap.update
 plugin.tap.update = function() end
+tone_item.callback()
+assert(not plugin.settings:toneModeEnabled() and not tone_item.checked_func())
+eq(pinyin_item.text_func(), "Show pinyin")
+eq(pinyin_item.sub_item_table_func(), nil, "a checkbox, not a submenu")
+eq(pinyin_item.help_text_func(), nil)
 popup_item.callback()
 eq(plugin.settings:popupEnabled(), false); eq(plugin.settings:pinyinEnabled(), true)
 pinyin_item.callback()
@@ -180,23 +200,61 @@ eq(plugin.settings:pinyinEnabled(), false); eq(plugin.settings:popupEnabled(), f
 popup_item.callback(); pinyin_item.callback()
 assert(plugin.settings:popupEnabled() and plugin.settings:pinyinEnabled())
 
+-- Annotations (#94): with Tone marks mode on, Off / Pinyin / Tone marks.
+tone_item.callback()
+assert(plugin.settings:toneModeEnabled() and tone_item.checked_func())
+assert(tone_item.help_text:find("turns tone marks off entirely", 1, true))
+local states = pinyin_item.sub_item_table_func()
+eq(#states, 3)
+eq(states[1].text .. "|" .. states[2].text .. "|" .. states[3].text, "Off|Pinyin|Tone marks")
+assert(states[2].checked_func() and not states[3].checked_func() and states[3].radio)
+assert(pinyin_item.help_text_func():find("tone mark", 1, true))
+states[3].callback()
+eq(plugin.settings:annotationState(), "tones"); eq(pinyin_item.text_func(), "Annotations: tone marks")
+assert(pinyin_item.checked_func(), "checked while on")
+states[1].callback()
+eq(plugin.settings:annotationState(), "off"); eq(pinyin_item.text_func(), "Annotations: off")
+assert(not pinyin_item.checked_func())
+eq(settings.chinesehelper_annotation_style, "tones", "Off keeps the style")
+states[3].callback()
+-- Tone marks mode off while tone marks are shown: back to pinyin, saved.
+tone_item.callback()
+eq(plugin.settings:annotationState(), "pinyin"); eq(settings.chinesehelper_annotation_style, "pinyin")
+eq(pinyin_item.text_func(), "Show pinyin")
+tone_item.callback()
+eq(plugin.settings:annotationState(), "pinyin", "on again: still pinyin")
+
+-- The corner square (#94): off by default, a toggle that (un)registers its zone.
+local updates = 0
+plugin.tap.update = function() updates = updates + 1 end
+assert(not plugin.settings:cornerCycleEnabled() and not corner_item.checked_func())
+assert(corner_item.help_text_func():find("off, pinyin, tone marks", 1, true))
+corner_item.callback()
+assert(plugin.settings:cornerCycleEnabled() and corner_item.checked_func()); eq(updates, 1)
+tone_item.callback()
+assert(corner_item.help_text_func():find("pinyin on and off", 1, true), "mode off: Off and Pinyin only")
+tone_item.callback()
+corner_item.callback()
+assert(not plugin.settings:cornerCycleEnabled()); eq(updates, 2)
+plugin.tap.update = function() end
+
 -- Threshold: saved, label follows. All first, then 500 ... 7000.
-local thresholds = entry.sub_item_table[3].sub_item_table
+local thresholds = entry.sub_item_table[5].sub_item_table
 eq(#thresholds, 8)
 eq(thresholds[1].text, "All characters (learner mode)")
 eq(thresholds[2].text, "Outside the 500 most common")
 eq(thresholds[3].text, "Outside the 1000 most common")
 eq(thresholds[8].text, "Outside the 7000 most common")
-assert(entry.sub_item_table[3].help_text:find("learner mode", 1, true))
+assert(entry.sub_item_table[5].help_text:find("learner mode", 1, true))
 thresholds[1].callback()
 eq(plugin.settings:threshold(), 0)
-eq(entry.sub_item_table[3].text_func(), "Which characters: all")
+eq(entry.sub_item_table[5].text_func(), "Which characters: all")
 assert(thresholds[1].checked_func() and not thresholds[4].checked_func())
 thresholds[4].callback()
-assert(entry.sub_item_table[3].text_func():find("1500"), "threshold label not updated")
+assert(entry.sub_item_table[5].text_func():find("1500"), "threshold label not updated")
 -- Frequency ranks (#42): right after Which characters; bundled, From my
 -- books disabled while there is no file, the file's path in the help.
-local ranks_item = entry.sub_item_table[4]
+local ranks_item = entry.sub_item_table[6]
 eq(ranks_item.text_func(), "Frequency ranks: bundled")
 assert(ranks_item.help_text_func():find("chinesehelper_ranks.tsv", 1, true))
 assert(ranks_item.help_text_func():find("No file yet", 1, true))
@@ -209,34 +267,34 @@ assert(plugin:activeUserRanks() == nil)
 ranks_item.sub_item_table[1].callback()
 eq(plugin.settings:rankSource(), "bundled")
 -- Uncertain readings: default both, choices saved.
-assert(entry.sub_item_table[6].text_func():find("show both"))
-entry.sub_item_table[6].sub_item_table[2].callback()
+assert(entry.sub_item_table[8].text_func():find("show both"))
+entry.sub_item_table[8].sub_item_table[2].callback()
 eq(plugin.settings:uncertainMode(), "best")
 -- Popup text size: nine choices, 40 to 120% in 10% steps (#81). A size that
 -- is not a choice (65) shows and checks the default, 60%.
 settings.chinesehelper_popup_text_pct = 65
-assert(entry.sub_item_table[11].text_func():find("60%%"))
-eq(#entry.sub_item_table[11].sub_item_table, 9)
-eq(entry.sub_item_table[11].sub_item_table[2].text, "50% of text size")
-assert(entry.sub_item_table[11].sub_item_table[3].checked_func(), "60% checked")
-for k, item in ipairs(entry.sub_item_table[11].sub_item_table) do
+assert(entry.sub_item_table[13].text_func():find("60%%"))
+eq(#entry.sub_item_table[13].sub_item_table, 9)
+eq(entry.sub_item_table[13].sub_item_table[2].text, "50% of text size")
+assert(entry.sub_item_table[13].sub_item_table[3].checked_func(), "60% checked")
+for k, item in ipairs(entry.sub_item_table[13].sub_item_table) do
     if k ~= 3 then assert(not item.checked_func(), "only 60% checked") end
 end
-entry.sub_item_table[11].sub_item_table[2].callback()
+entry.sub_item_table[13].sub_item_table[2].callback()
 eq(plugin.settings:popupTextPercent(), 50)
-assert(entry.sub_item_table[11].text_func():find("50%%"))
-entry.sub_item_table[11].sub_item_table[7].callback()
+assert(entry.sub_item_table[13].text_func():find("50%%"))
+entry.sub_item_table[13].sub_item_table[7].callback()
 eq(plugin.settings:popupTextPercent(), 100)
-assert(entry.sub_item_table[11].text_func():find("100%%"))
+assert(entry.sub_item_table[13].text_func():find("100%%"))
 -- Chinese text size: right after it, default 130%, choices saved.
-assert(entry.sub_item_table[12].text_func():find("Chinese text size: 130%%"))
-assert(entry.sub_item_table[12].sub_item_table[3].checked_func(), "130% checked")
-entry.sub_item_table[12].sub_item_table[4].callback()
+assert(entry.sub_item_table[14].text_func():find("Chinese text size: 130%%"))
+assert(entry.sub_item_table[14].sub_item_table[3].checked_func(), "130% checked")
+entry.sub_item_table[14].sub_item_table[4].callback()
 eq(plugin.settings:chineseTextPercent(), 150)
-assert(entry.sub_item_table[12].text_func():find("150%%"))
+assert(entry.sub_item_table[14].text_func():find("150%%"))
 
 -- Edge pass-through width: default 5 mm, five radio choices, label follows.
-local edge_item = entry.sub_item_table[10]
+local edge_item = entry.sub_item_table[12]
 eq(edge_item.text_func(), "Edge pass-through width: 5 mm")
 local labels = {}
 for _, item in ipairs(edge_item.sub_item_table) do
@@ -321,11 +379,97 @@ eq(tap(600, 600), false, "an error: KOReader's")
 plugin.tap.showPopup = real_show
 plugin.ui = nil
 
+-- The corner square (#94): 2 cm (236 px at 300 dpi) at the bottom-left,
+-- in both orientations. Inside, it cycles and takes the tap whatever is
+-- under it (no hit testing at all); outside, or with the setting off, the
+-- tap goes on to the other zones.
+do
+    local notes, applied = {}, 0
+    package.loaded["ui/widget/notification"] = { SOURCE_DISPATCHER = 32,
+        notify = function(_, text, source) notes[#notes + 1] = text .. ":" .. tostring(source) end }
+    local real_apply = plugin.annotator.apply
+    plugin.annotator.apply = function() applied = applied + 1 end
+    hits = 0
+    plugin.tap.target = function() hits = hits + 1; return { outcome = "popup", hit = { char = "中" } } end
+    plugin.ui = { document = {}, highlight = {} }
+    local function corner(x, y) return plugin.tap:onCornerTap({ pos = { x = x, y = y } }) end
+    eq(plugin.tap:cornerSize(), 236)
+    plugin.settings:setAnnotationState("off")
+    eq(corner(10, 1260), false, "setting off: nothing reserved")
+    plugin.settings:set("corner_cycle", true)
+    for _, dims in ipairs({ { 1680, 1264 }, { 1264, 1680 } }) do
+        screen.w, screen.h = dims[1], dims[2]
+        for _, p in ipairs({ { 0, dims[2] - 1 }, { 235, dims[2] - 236 }, { 100, dims[2] - 100 } }) do
+            local before = plugin.settings:annotationState()
+            eq(corner(p[1], p[2]), true, "inside the square")
+            assert(plugin.settings:annotationState() ~= before, "cycled")
+        end
+        for _, p in ipairs({ { 236, dims[2] - 1 }, { 0, dims[2] - 237 }, { 600, 600 } }) do
+            local before = plugin.settings:annotationState()
+            eq(corner(p[1], p[2]), false, "outside the square")
+            eq(plugin.settings:annotationState(), before)
+        end
+    end
+    screen.w, screen.h = 1680, 1264
+    eq(hits, 0, "no hit testing in the corner")
+    -- The order, saved as it goes, with a notification each time.
+    plugin.settings:setAnnotationState("off")
+    notes, applied = {}, 0
+    local seen = {}
+    for _ = 1, 4 do corner(5, 1260); seen[#seen + 1] = plugin.settings:annotationState() end
+    eq(table.concat(seen, ","), "pinyin,tones,off,pinyin")
+    eq(settings.chinesehelper_pinyin_enabled, true); eq(settings.chinesehelper_annotation_style, "pinyin")
+    eq(applied, 4, "the page redrawn each time")
+    eq(table.concat(notes, "|"), "Pinyin:32|Tone marks:32|Annotations off:32|Pinyin:32")
+    -- Tone marks mode off: Off and Pinyin only.
+    plugin.settings:setToneMode(false)
+    seen = {}
+    for _ = 1, 3 do corner(5, 1260); seen[#seen + 1] = plugin.settings:annotationState() end
+    eq(table.concat(seen, ","), "off,pinyin,off")
+    plugin.settings:setToneMode(true)
+    -- While selecting text: ReaderHighlight's.
+    plugin.ui.highlight = { select_mode = true }
+    eq(corner(5, 1260), false)
+    plugin.ui.highlight = {}
+    -- The zone: full-screen, asked before the plugin's own zone, links,
+    -- highlights, KOReader's corner tap and the footer.
+    local z = plugin.tap:cornerZone()
+    local over = {}
+    for _, id in ipairs(z.overrides) do over[id] = true end
+    for _, id in ipairs({ "chinesehelper_tap", "tap_link", "readerhighlight_tap", "tap_left_bottom_corner",
+                          "readerfooter_tap", "tap_backward" }) do
+        assert(over[id], "overrides " .. id)
+    end
+    -- Registration follows the settings; the corner registered again after
+    -- the tap zone changes, so it stays first.
+    local log = {}
+    plugin.ui.registerTouchZones = function(_, zs) log[#log + 1] = "+" .. zs[1].id end
+    plugin.ui.unRegisterTouchZones = function(_, zs) log[#log + 1] = "-" .. zs[1].id end
+    local real_compatible = plugin.isCompatibleDocument
+    plugin.isCompatibleDocument = function() return true end
+    plugin.tap.update = real_update
+    plugin.tap.registered, plugin.tap.corner_registered = false, false
+    plugin.tap:update()
+    eq(table.concat(log, " "), "+chinesehelper_tap +chinesehelper_corner")
+    log = {}; plugin.settings:set("popup_enabled", false); plugin.tap:update()
+    eq(table.concat(log, " "), "-chinesehelper_tap -chinesehelper_corner +chinesehelper_corner")
+    log = {}; plugin.settings:set("corner_cycle", false); plugin.tap:update()
+    eq(table.concat(log, " "), "-chinesehelper_corner")
+    log = {}; plugin.settings:set("popup_enabled", true); plugin.tap:update()
+    eq(table.concat(log, " "), "+chinesehelper_tap")
+    plugin.tap.update = function() end
+    plugin.tap.registered, plugin.tap.corner_registered = false, false
+    plugin.isCompatibleDocument = real_compatible
+    plugin.annotator.apply = real_apply
+    plugin.settings:setAnnotationState("pinyin")
+    plugin.ui = nil
+end
+
 -- Data through the real database: loaded once, shared.
 local data = assert(plugin:readings(), "readings")
 assert(plugin:readings() == data, "loaded once")
 assert(plugin:special(), "special words load when on")
-local special_item = entry.sub_item_table[8]
+local special_item = entry.sub_item_table[10]
 special_item.callback()
 assert(not plugin.settings:specialEnabled() and plugin:special() == nil, "nothing when off")
 special_item.callback()
@@ -353,7 +497,7 @@ local function names(list)
     return table.concat(out, ",")
 end
 eq(names(plugin:fallbackSources()), "wikt,cbdb,moe,idioms,xinhua,wp,moegirl")
-local fb_item = entry.sub_item_table[20]
+local fb_item = entry.sub_item_table[22]
 eq(fb_item.text, "Dictionaries")
 -- Source labels (#59): All entries (default) or None.
 local labels_item = fb_item.sub_item_table[1]
@@ -521,7 +665,7 @@ eq(lookup(), "丁匠:moe,典史:moe,尚书省:moe,玉石俱碎:idioms,精兵强�
 assert(table.concat(plugin:fallbackStatus(), "\n"):find("^MOE.*\nMoegirlpedia.*\nWiktionary"), "Status follows")
 local items3 = {}
 plugin:addToMainMenu(items3)
-eq(items3.chinesehelper.sub_item_table[20].sub_item_table[6].text_func(), "MOE 重編國語辭典",
+eq(items3.chinesehelper.sub_item_table[22].sub_item_table[6].text_func(), "MOE 重編國語辭典",
    "the menu follows")
 -- The popup gets the same order (Model.matches args.order).
 eq(table.concat(plugin.settings:fallbackOrder(), ","), "moe,moegirl,cbdb,wikt,idioms,xinhua,wp")
@@ -533,7 +677,7 @@ local sort_args
 package.loaded["ui/widget/sortwidget"] = { new = function(_, a) sort_args = a; return a end }
 local items4 = {}
 plugin:addToMainMenu(items4)
-local dict_menu = items4.chinesehelper.sub_item_table[20].sub_item_table
+local dict_menu = items4.chinesehelper.sub_item_table[22].sub_item_table
 local updated = 0
 dict_menu[4].callback({ updateItems = function() updated = updated + 1 end })
 eq(#sort_args.item_table, 7); eq(sort_args.item_table[1].text, "CBDB")
@@ -616,7 +760,7 @@ local items2 = {}
 plugin2:addToMainMenu(items2)
 local dict_items = {}
 local moe_modes2 = {}
-for k, it in ipairs(items2.chinesehelper.sub_item_table[20].sub_item_table) do
+for k, it in ipairs(items2.chinesehelper.sub_item_table[22].sub_item_table) do
     if k > 5 then
         if it.sub_item_table then moe_modes2[#moe_modes2 + 1] = it else dict_items[#dict_items + 1] = it end
     end
@@ -669,7 +813,7 @@ do
     lfs.attributes = function(p, what) if p == path then return 1 end return nil end
     local items5 = {}
     plugin:addToMainMenu(items5)
-    local ranks_item = items5.chinesehelper.sub_item_table[4]
+    local ranks_item = items5.chinesehelper.sub_item_table[6]
     assert(ranks_item.sub_item_table[2].enabled_func(), "file present: From my books enabled")
     local help = ranks_item.help_text_func()
     assert(help:find("42 works on 2026-11-19", 1, true), help)
