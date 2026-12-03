@@ -9,10 +9,11 @@
 -- text, the rest of a short line, a line with no Han characters. A tap in
 -- the text with no Han character within reach (in a run of Latin text) does
 -- nothing. Links and highlights come earlier (registered before plugins) and
--- are also checked in the handler. A tap in the edge band ("Edge
--- pass-through width") is always KOReader's: that is checked first, before
--- any hit testing. Nothing is registered for hold, swipe or any other
--- gesture, and nothing at all while "Tap characters for popup" is off or the
+-- are also checked in the handler. A single tap in one of KOReader's tap
+-- corners that has a Gesture Manager action bound is KOReader's (#95): that
+-- is checked first. Then a tap in the edge band ("Edge pass-through width")
+-- is always KOReader's, also before any hit testing. Nothing is registered
+-- for hold, swipe or any other gesture, and nothing at all while "Tap characters for popup" is off or the
 -- document is not reflowable (PDF, DjVu, CBZ: every tap is KOReader's).
 
 local Device = require("device")
@@ -26,7 +27,6 @@ local T = require("ffi/util").template
 local Area = require("ch_area")
 local Components = require("ch_components")
 local Context = require("ch_context")
-local Corner = require("ch_corner")
 local Edge = require("ch_edge")
 local Model = require("ch_popup_model")
 local Marks = require("ch_marks")
@@ -91,70 +91,84 @@ function Tap:zone()
     }
 end
 
--- The bottom-left cycle square (#94, ch_corner.lua): a full-screen zone asked
--- before every other tap zone (the plugin's own, links, highlights, the
--- footer, KOReader's corner and page-turn taps), which takes only taps inside
--- the square. Full-screen rather than a zone of the square's size, so the
--- square stays 2 cm whatever the orientation.
-Tap.CORNER_ID = "chinesehelper_corner"
+--[[--
+Corner taps bound in Gesture Manager (#95). KOReader's four tap-corner
+gestures, and the defaults their zones are built from (the Gestures plugin
+builds them the same way: ratios of the screen in its current orientation).
+A single tap in a corner zone with any action bound is KOReader's, whatever
+is under it.
+]]
+Tap.CORNERS = {
+    { ges = "tap_top_left_corner",     zone = "DTAP_ZONE_TOP_LEFT" },
+    { ges = "tap_top_right_corner",    zone = "DTAP_ZONE_TOP_RIGHT" },
+    { ges = "tap_left_bottom_corner",  zone = "DTAP_ZONE_BOTTOM_LEFT" },
+    { ges = "tap_right_bottom_corner", zone = "DTAP_ZONE_BOTTOM_RIGHT" },
+}
 
-function Tap:cornerZone()
-    local overrides = { Tap.ZONE_ID, "readerhighlight_tap", "tap_link" }
-    for _, id in ipairs(self:zone().overrides) do overrides[#overrides + 1] = id end
-    return {
-        id = Tap.CORNER_ID,
-        ges = "tap",
-        screen_zone = { ratio_x = 0, ratio_y = 0, ratio_w = 1, ratio_h = 1 },
-        overrides = overrides,
-        handler = function(ges) return self:onCornerTap(ges) end,
-    }
+-- Is a Gesture Manager entry (a list of actions, as in gestures.lua) bound?
+-- "settings" is the entry's options, not an action.
+function Tap.isBound(actions)
+    if type(actions) ~= "table" then return false end
+    for k in pairs(actions) do
+        if k ~= "settings" then return true end
+    end
+    return false
 end
 
--- The square's side in pixels, from the screen's DPI.
-function Tap:cornerSize()
-    return Corner.px(Device.screen:getDPI())
+-- Is (x, y) inside zone `z` ({x=, y=, w=, h=}, ratios of a w x h screen)?
+-- Edges included, as KOReader's Geom:contains has them.
+function Tap.inZone(x, y, z, w, h)
+    if type(z) ~= "table" or not x or not y then return false end
+    local zx, zy, zw, zh = tonumber(z.x), tonumber(z.y), tonumber(z.w), tonumber(z.h)
+    if not (zx and zy and zw and zh) then return false end
+    local left, top = w * zx, h * zy
+    return x >= left and x <= left + w * zw and y >= top and y <= top + h * zh
 end
 
-function Tap:inCorner(pos)
+-- Gesture Manager's reader bindings (gesture name -> actions), read from the
+-- Gestures plugin's loaded table on each tap so a change applies at once.
+-- nil when the plugin is disabled or missing or the table isn't the shape
+-- expected: then no corner is treated as bound (logged once).
+function Tap:gestureBindings()
+    local ui = self:ui()
+    local gestures = ui and ui.gestures
+    local bindings = type(gestures) == "table" and gestures.gestures
+    if type(bindings) == "table" then return bindings end
+    if not self.no_bindings_logged then
+        self.no_bindings_logged = true
+        logger.dbg("chinesehelper: no Gesture Manager bindings found; corner taps are not passed through")
+    end
+    return nil
+end
+
+-- The bound corner gesture whose zone has (x, y), or nil.
+function Tap:boundCorner(pos)
+    local bindings = self:gestureBindings()
+    if not bindings then return nil end
+    local defaults = rawget(_G, "G_defaults")
+    if type(defaults) ~= "table" or not defaults.readSetting then return nil end
     local screen = Device.screen
-    return Corner.contains(pos.x, pos.y, screen:getWidth(), screen:getHeight(), self:cornerSize())
-end
-
-function Tap:onCornerTap(ges)
-    if not self.plugin.settings:cornerCycleEnabled() or not ges or not ges.pos then return false end
-    if not self:inCorner(ges.pos) then return false end
-    -- A tap while selecting text is ReaderHighlight's, as in onTap.
-    local highlight = self:ui().highlight
-    if highlight and (highlight.hold_pos or highlight.select_mode) then return false end
-    self.last_tap = string.format("(%d,%d) corner: cycle annotations", ges.pos.x, ges.pos.y)
-    self.plugin:cycleAnnotations()
-    return true
+    local w, h = screen:getWidth(), screen:getHeight()
+    for _, corner in ipairs(Tap.CORNERS) do
+        if Tap.isBound(bindings[corner.ges]) then
+            local ok, zone = pcall(defaults.readSetting, defaults, corner.zone)
+            if ok and Tap.inZone(pos.x, pos.y, zone, w, h) then return corner.ges end
+        end
+    end
+    return nil
 end
 
 -- Register or unregister the zones to match the settings and the document.
 function Tap:update()
     local ui = self:ui()
     if not ui or not ui.registerTouchZones or not Device:isTouchDevice() then return end
-    local compatible = self.plugin:isCompatibleDocument()
-    local want = self.plugin.settings:popupEnabled() and compatible
-    local want_corner = self.plugin.settings:cornerCycleEnabled() and compatible
-    local changed = false
+    local want = self.plugin.settings:popupEnabled() and self.plugin:isCompatibleDocument()
     if want and not self.registered then
         ui:registerTouchZones({ self:zone() })
-        self.registered, changed = true, true
+        self.registered = true
     elseif not want and self.registered then
         ui:unRegisterTouchZones({ self:zone() })
-        self.registered, changed = false, true
-    end
-    if self.corner_registered and (not want_corner or changed) then
-        ui:unRegisterTouchZones({ self:cornerZone() })
-        self.corner_registered = false
-    end
-    -- (Registered again after the tap zone changes, so its place before
-    -- that zone is set again.)
-    if want_corner and not self.corner_registered then
-        ui:registerTouchZones({ self:cornerZone() })
-        self.corner_registered = true
+        self.registered = false
     end
 end
 
@@ -243,7 +257,13 @@ end
 
 function Tap:onTap(ges)
     if not self.plugin.settings:popupEnabled() or not ges or not ges.pos then return false end
-    -- The edge band first: those taps are KOReader's, at no extra cost.
+    -- A corner bound in Gesture Manager (#95): KOReader's, before anything else.
+    local corner = self:boundCorner(ges.pos)
+    if corner then
+        self.last_tap = string.format("(%d,%d) pass, %s is bound in Gesture Manager", ges.pos.x, ges.pos.y, corner)
+        return false
+    end
+    -- Then the edge band: those taps are KOReader's, at no extra cost.
     if self:inEdgeBand(ges.pos) then return false end
     local highlight = self:ui().highlight
     -- A tap while selecting text, or in highlight select mode, is ReaderHighlight's.

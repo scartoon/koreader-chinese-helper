@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Gesture Manager actions, and bound corner taps go to KOReader (#95)
+- Three actions in KOReader's Gesture Manager (reader only), for any gesture: **Chinese helper:
+  cycle annotations** (off → pinyin → tone marks → off, or off ↔ pinyin with Tone marks mode off),
+  **Chinese helper: set annotations** (off / pinyin / tone marks) and **Chinese helper: toggle
+  tap popups**. Each saves the setting, redraws the page and shows KOReader's notification.
+- A single tap in one of KOReader's four tap corners that has any Gesture Manager action bound
+  (the plugin's or KOReader's own, such as the bookmark toggle) now goes to KOReader, even on a
+  character. Corners with nothing bound work as before.
+- **Removed: Bottom-left corner cycles annotations (2 cm)** (2.31.0). Bind Chinese helper: cycle
+  annotations to Tap corner → Bottom left instead. A reader who had the square on gets a
+  one-time message saying so.
+- README: [Gestures](README.md#gestures).
+
 ## 2.31.0 (2026-12-02)
 
 Tone marks instead of pinyin, and a corner tap to switch (#94)

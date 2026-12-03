@@ -157,7 +157,7 @@ eq(table.concat(s:fallbackOrder(), ","), "wp,moe,cbdb,wikt,idioms,xinhua,moegirl
 st = store{ chinesehelper_pinyin_enabled = true }
 s = Settings.new(st)
 eq(s:annotationState(), "pinyin", "an old setting: pinyin"); assert(s:toneModeEnabled(), "mode on by default")
-assert(not s:cornerCycleEnabled(), "corner off by default")
+eq(Settings.DEFAULTS.corner_cycle, nil, "the square's setting is gone (#95)")
 eq(table.concat(s:annotationStates(), ","), "off,pinyin,tones")
 s:setAnnotationState("tones")
 eq(s:annotationState(), "tones"); assert(s:tonesShown())
@@ -181,3 +181,21 @@ s:setAnnotationState("tones"); eq(s:annotationState(), "pinyin", "no tone marks 
 -- A tones style saved by hand while the mode is off still reads as pinyin.
 st.values.chinesehelper_annotation_style = "tones"; eq(s:annotationStyle(), "pinyin")
 s:setToneMode(true); eq(s:annotationState(), "tones", "mode on again: the saved style")
+
+-- The square's retirement (#95): the old setting cleared once, true only
+-- when it had been on (with delSetting when the store has it).
+st = store()
+s = Settings.new(st)
+eq(s:retireCornerCycle(), false, "never set")
+st.values.chinesehelper_corner_cycle = false
+eq(s:retireCornerCycle(), false, "off"); eq(st.values.chinesehelper_corner_cycle, nil)
+st.values.chinesehelper_corner_cycle = true
+local flushed = st.flushed
+eq(s:retireCornerCycle(), true, "on"); eq(st.values.chinesehelper_corner_cycle, nil)
+assert(st.flushed > flushed, "written to disk")
+eq(s:retireCornerCycle(), false, "once")
+local deleted
+st = store{ chinesehelper_corner_cycle = true }
+function st:delSetting(k) deleted = k; self.values[k] = nil end
+eq(Settings.new(st):retireCornerCycle(), true); eq(deleted, "chinesehelper_corner_cycle")
+eq(Settings.new(nil):retireCornerCycle(), false, "no store")
