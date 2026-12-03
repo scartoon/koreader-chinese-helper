@@ -179,6 +179,8 @@ Tools menu). Settings apply to all books.
 | Show character components | On (default) / off. See [Character components](#character-components) |
 | Words first | On (default): the words around the tapped character come before the character's own entry (and its MOE entry and components). Off: the character comes first. See [The popup](#the-popup) |
 | Show character frequency rank | On (default) / off. The small grey 字频 line on the tapped character's entry |
+| Show dictionary lookup buttons | Off (default) / on: one button per word at the bottom of the popup, for KOReader's own dictionary lookup. See [The popup](#the-popup) |
+| Show 成语 Origin & Usage buttons | Off (default) / on: a button for each chengyu with a classical source, story and examples. See [Chengyu](#chengyu) |
 | Headwords | How each entry's heading shows the two forms. Simplified • traditional (default): **头发** • 頭髮 / As written • other form: the book's form first, **頭髮** • 头发 in a traditional book / As written only: 頭髮 in a traditional book, 头发 in a simplified one / Simplified only |
 | Show the text around the character in the popup | On (default) / off; drawn at the Chinese text size. See [The popup](#the-popup) |
 | Underline the tapped character on the page | On (default) / off. See [The popup](#the-popup) |
@@ -405,7 +407,8 @@ way. In more detail:
   at the Chinese text size (130% of the popup's by default), with the character in bold and
   underlined. It extends outwards from the character until it reaches the end of the sentence,
   a paragraph break or the edge of the page, and "…" shows where it was cut short. The KOReader
-  dictionary popups that the word buttons open show this line too, with the whole word marked.
+  dictionary popups that the word lookup buttons open (when they're on) show this line too, with
+  the whole word marked.
 - **The title bar**: the tapped character on the left and, in a popup opened from the page, a
   button on the right that marks its reading here: **I know …** or **Remind me: …**
   ([Known and remind-me readings](#known-and-remind-me-readings)).
@@ -452,10 +455,12 @@ way. In more detail:
 - **The word that decides the reading** is labelled **· decides X's reading**, even when
   CC-CEDICT doesn't have it. In that case it shows another dictionary's definition, the short
   note for an unusual reading (冒顿 *mòdú*), or just its reading (for a word from pypinyin's list).
-- **Buttons**: one for each entry, labelled with the character or word, which looks it up in
-  KOReader's dictionary; **成语 Origin & Usage** for a chengyu that has one; **Translate** on its
-  own row while Wi-Fi is connected ([below](#translating-the-sentence)); and **Close** on the
-  bottom row. Tapping outside the popup also closes it.
+- **Buttons**: **Translate** on its own row while Wi-Fi is connected
+  ([below](#translating-the-sentence)), and **Close** on the bottom row. Two more kinds are off
+  when first installed: turn on **Show dictionary lookup buttons** for one button per entry,
+  labelled with the character or word, which looks it up in KOReader's dictionary, and **Show 成语
+  Origin & Usage buttons** for a chengyu's [Origin & Usage](#chengyu) view. Tapping outside the
+  popup also closes it.
 - If no dictionary has the character or any word around it, the tap opens KOReader's own
   dictionary lookup instead.
 
@@ -520,7 +525,7 @@ the components, or the rest of the English definitions.
 - **Chinese text size**: the Chinese dictionaries' text (definitions, short lines, the Origin &
   Usage view) is drawn larger than the rest of the popup, 130% by default, so its characters are
   easier to tap. The line of text at the top of the popup uses the same size, including in the
-  KOReader dictionary popups opened from a word button. English definitions, source labels and
+  KOReader dictionary popups opened from a word lookup button. English definitions, source labels and
   buttons stay at the popup text size. On a Boox Go 7 (300 dpi) with 64 px book text and the
   default 60% popup text, that's 38 px (3.2 mm) for English and 49 px (4.2 mm) for Chinese.
 
@@ -581,7 +586,7 @@ Characters with none are mostly those whose only analyses use characters that ca
 
 ### Chengyu
 
-A chengyu gets a line of Chinese explanation from MOE idioms (bundled) or the optional Xinhua idioms file, and a **成语 Origin & Usage** button: its classical source, the story behind it, and examples. With MOE's two dictionaries and Xinhua idioms, every chengyu in the 46 test books gets an entry.
+A chengyu gets a line of Chinese explanation from MOE idioms (bundled) or the optional Xinhua idioms file, and, with **Show 成语 Origin & Usage buttons** on (off when first installed), a **成语 Origin & Usage** button: its classical source, the story behind it, and examples. With MOE's two dictionaries and Xinhua idioms, every chengyu in the 46 test books gets an entry.
 
 <details>
 <summary>What the idiom dictionaries add, and how much they cover</summary>
@@ -590,7 +595,8 @@ A chengyu gets a line of Chinese explanation from MOE idioms (bundled) or the op
   small label: 一毛不拔 → *形容人非常吝嗇。貶義。* (成语典). It comes from MOE idioms if it has the
   chengyu, and otherwise from Xinhua idioms. Entries that are already in Chinese don't get the
   extra line.
-- **A 成语 Origin & Usage button** opens a full-screen view in the larger Chinese text size. Its
+- **A 成语 Origin & Usage button** (turn on **Show 成语 Origin & Usage buttons** in the Chinese
+  helper menu) opens a full-screen view in the larger Chinese text size. Its
   only button, **Close**, takes you back to the popup, and any character in it can be tapped
   ([above](#tapping-a-character-in-the-popup)). From MOE idioms it shows 释义, the 典源 passage
   with its notes, 典故说明 (the story retold in modern Chinese), 书证, usage, examples, 辨识, and
