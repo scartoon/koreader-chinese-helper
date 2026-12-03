@@ -433,10 +433,17 @@ do
     seen = {}
     for _ = 1, 3 do plugin:onChineseHelperCycleAnnotations(); seen[#seen + 1] = plugin.settings:annotationState() end
     eq(table.concat(seen, ","), "off,pinyin,off")
-    -- Set annotations: each choice; Tone marks with the mode off is Pinyin.
-    notes = {}
+    -- Set annotations: Tone marks with the mode off turns the mode on, saved.
+    notes, applied = {}, 0
     eq(plugin:onChineseHelperSetAnnotations("tones"), true)
-    eq(plugin.settings:annotationState(), "pinyin"); eq(notes[1], "Pinyin:32")
+    assert(plugin.settings:toneModeEnabled(), "mode turned on")
+    eq(settings.chinesehelper_tone_marks_mode, true)
+    eq(plugin.settings:annotationState(), "tones"); eq(applied, 1)
+    eq(notes[1], "Tone marks (Tone marks mode turned on):32")
+    -- Off and Pinyin with the mode off leave it off.
+    plugin.settings:setToneMode(false)
+    plugin:onChineseHelperSetAnnotations("off"); plugin:onChineseHelperSetAnnotations("pinyin")
+    assert(not plugin.settings:toneModeEnabled()); eq(plugin.settings:annotationState(), "pinyin")
     plugin.settings:setToneMode(true)
     notes, applied = {}, 0
     for _, st in ipairs({ "tones", "off", "pinyin", "tones" }) do
