@@ -40,7 +40,6 @@ Settings.DEFAULTS = {
     pinyin_enabled = false,   -- "Show pinyin": annotations on (pinyin or tone marks, #94)
     annotation_style = "pinyin", -- what is drawn when on: "pinyin" or "tones" (#94)
     tone_marks_mode = true,   -- "Tone marks mode" (#94): off, the plugin is as before 2.31.0
-    corner_cycle = false,     -- "Bottom-left corner cycles annotations" (#94)
     popup_enabled = true,     -- "Tap characters for popup"
     threshold = 3500,
     size_pct = 40,
@@ -119,7 +118,23 @@ function Settings:pinyinEnabled() return self:get("pinyin_enabled") == true end
 Settings.STATE_OFF, Settings.STYLE_PINYIN, Settings.STYLE_TONES = "off", "pinyin", "tones"
 
 function Settings:toneModeEnabled() return self:get("tone_marks_mode") == true end
-function Settings:cornerCycleEnabled() return self:get("corner_cycle") == true end
+
+-- The bottom-left cycle square (#94) was retired in #95 for Gesture Manager
+-- actions. Its old setting is cleared once; true when it had been on, so the
+-- reader is told where the square went.
+function Settings:retireCornerCycle()
+    local key = Settings.PREFIX .. "corner_cycle"
+    if not self.store then return false end
+    local was = self.store:readSetting(key)
+    if was == nil then return false end
+    if self.store.delSetting then
+        self.store:delSetting(key)
+    else
+        self.store:saveSetting(key, nil)
+    end
+    if self.store.flush then pcall(function() self.store:flush() end) end
+    return was == true
+end
 
 -- What is drawn when annotations are on: "tones" only with Tone marks mode on.
 function Settings:annotationStyle()
@@ -157,7 +172,7 @@ function Settings:setAnnotationState(state)
     if not self:pinyinEnabled() then self:set("pinyin_enabled", true) end
 end
 
--- The state after the current one in the corner's cycle (it is not saved).
+-- The state after the current one in the cycle (Gesture Manager's cycle action, #95; not saved).
 function Settings:nextAnnotationState()
     local states, current = self:annotationStates(), self:annotationState()
     for i, state in ipairs(states) do

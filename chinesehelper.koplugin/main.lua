@@ -58,6 +58,7 @@ function ChineseHelper:init()
     self.settings:cbdbFirstOnce()
     self.annotator = Annotator.new(self)
     self.tap = Tap.new(self)
+    pcall(self.onDispatcherRegisterActions, self)
     -- Register the menu first: if anything later fails, the entry still shows.
     if self.ui and self.ui.menu then
         pcall(function() self.ui.menu:registerToMainMenu(self) end)
@@ -74,6 +75,7 @@ function ChineseHelper:isCompatibleDocument()
 end
 
 function ChineseHelper:onReaderReady()
+    self:retireCornerOnce()
     if not self:isCompatibleDocument() then return end
     self.annotator:onReaderReady()
     self.tap:update()
@@ -832,7 +834,7 @@ function ChineseHelper:addToMainMenu(menu_items)
             annotations_item,
             {
                 text = _("Tap characters for popup"),
-                help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it, with a button per word for KOReader's dictionary lookup. A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged."),
+                help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it, with a button per word for KOReader's dictionary lookup. A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged A tap in one of KOReader's corners that has an action bound in Gesture Manager always goes to KOReader."),
                 checked_func = function() return settings:popupEnabled() end,
                 callback = function()
                     settings:set("popup_enabled", not settings:popupEnabled())
@@ -841,7 +843,7 @@ function ChineseHelper:addToMainMenu(menu_items)
             },
             {
                 text = _("Tone marks mode"),
-                help_text = _("Lets the page show tone marks above the characters instead of pinyin (Annotations: tone marks), with their own known and remind-me list. Off turns tone marks off entirely: Show pinyin is a plain on/off item again, the popup's mark buttons are about pinyin, and the corner square switches between off and pinyin only. Your tone marks list is kept for when you turn this on again."),
+                help_text = _("Lets the page show tone marks above the characters instead of pinyin (Annotations: tone marks), with their own known and remind-me list. Off turns tone marks off entirely: Show pinyin is a plain on/off item again, the popup's mark buttons are about pinyin, and the Gesture Manager action \"Chinese helper: cycle annotations\" switches between off and pinyin only. Your tone marks list is kept for when you turn this on again."),
                 checked_func = function() return settings:toneModeEnabled() end,
                 callback = function()
                     local shown = settings:tonesShown()
@@ -849,19 +851,6 @@ function ChineseHelper:addToMainMenu(menu_items)
                     syncAnnotations()
                     -- Tone marks on the page go back to pinyin.
                     if shown then refresh() end
-                end,
-            },
-            {
-                text = _("Bottom-left corner cycles annotations (2 cm)"),
-                help_text_func = function()
-                    local cycle = settings:toneModeEnabled() and _("off, pinyin, tone marks, then off again")
-                        or _("pinyin on and off")
-                    return T(_("A tap in a 2 cm square at the bottom-left corner of the screen switches annotations: %1. While this is on the square is reserved: a tap there never opens a popup, follows a link or highlight, or does KOReader's own corner or footer action. Off, nothing is reserved."), cycle)
-                end,
-                checked_func = function() return settings:cornerCycleEnabled() end,
-                callback = function()
-                    settings:set("corner_cycle", not settings:cornerCycleEnabled())
-                    plugin.tap:update()
                 end,
                 separator = true,
             },
@@ -1125,19 +1114,91 @@ function ChineseHelper:stateLabel(state)
     return _("Off")
 end
 
--- The corner square's tap (#94): the next annotation state, saved, the page
--- redrawn, and a short notification (KOReader's, as for gestures; none when
--- the reader has turned those off).
-function ChineseHelper:cycleAnnotations()
-    local state = self.settings:nextAnnotationState()
-    self.settings:setAnnotationState(state)
-    self.annotator:apply()
+------------------------------------------------------------------------
+-- Gesture Manager actions (#95)
+------------------------------------------------------------------------
+
+-- Reader-only actions any gesture can be bound to in Gesture Manager
+-- (Taps and gestures > Gesture manager). Called from init and again whenever
+-- KOReader's Dispatcher asks (its DispatcherRegisterActions event).
+-- Dispatcher reads a string action's choices once and keeps them, so "set
+-- annotations" always lists all three; with Tone marks mode off, Tone marks
+-- sets Pinyin (Settings:setAnnotationState).
+ChineseHelper.ACTIONS = {
+    { "chinesehelper_cycle_annotations", { category = "none", event = "ChineseHelperCycleAnnotations",
+        title = _("Chinese helper: cycle annotations"), reader = true } },
+    { "chinesehelper_set_annotations", { category = "string", event = "ChineseHelperSetAnnotations",
+        title = _("Chinese helper: set annotations"), reader = true,
+        args = { Settings.STATE_OFF, Settings.STYLE_PINYIN, Settings.STYLE_TONES },
+        toggle = { _("off"), _("pinyin"), _("tone marks") } } },
+    { "chinesehelper_toggle_popups", { category = "none", event = "ChineseHelperTogglePopups",
+        title = _("Chinese helper: toggle tap popups"), reader = true, separator = true } },
+}
+
+function ChineseHelper:onDispatcherRegisterActions()
+    local ok, Dispatcher = pcall(require, "dispatcher")
+    if not ok or type(Dispatcher) ~= "table" or not Dispatcher.registerAction then return end
+    for _, action in ipairs(ChineseHelper.ACTIONS) do
+        Dispatcher:registerAction(action[1], action[2])
+    end
+end
+
+-- A short notification, KOReader's own as for any gesture action (none
+-- when the reader has turned gesture notifications off).
+function ChineseHelper:notify(text)
     local ok, Notification = pcall(require, "ui/widget/notification")
     if ok and Notification and Notification.notify then
-        local text = state == Settings.STATE_OFF and _("Annotations off") or self:stateLabel(state)
         pcall(Notification.notify, Notification, text, Notification.SOURCE_DISPATCHER)
     end
+end
+
+-- Annotations set to `state` ("off", "pinyin" or "tones"), saved, the page
+-- redrawn and a notification. Returns the state actually set.
+function ChineseHelper:showAnnotations(state)
+    self.settings:setAnnotationState(state)
+    state = self.settings:annotationState()
+    self.annotator:apply()
+    self:notify(state == Settings.STATE_OFF and _("Annotations off") or self:stateLabel(state))
     return state
+end
+
+-- "Chinese helper: cycle annotations": Off → Pinyin → Tone marks → Off, or
+-- Off ↔ Pinyin with Tone marks mode off.
+function ChineseHelper:cycleAnnotations()
+    return self:showAnnotations(self.settings:nextAnnotationState())
+end
+
+function ChineseHelper:onChineseHelperCycleAnnotations()
+    self:cycleAnnotations()
+    return true
+end
+
+function ChineseHelper:onChineseHelperSetAnnotations(state)
+    if state ~= Settings.STATE_OFF and state ~= Settings.STYLE_PINYIN and state ~= Settings.STYLE_TONES then
+        return true
+    end
+    self:showAnnotations(state)
+    return true
+end
+
+-- "Chinese helper: toggle tap popups" (the menu's Tap characters for popup).
+function ChineseHelper:onChineseHelperTogglePopups()
+    local on = not self.settings:popupEnabled()
+    self.settings:set("popup_enabled", on)
+    self.tap:update()
+    self:notify(on and _("Tap popups on") or _("Tap popups off"))
+    return true
+end
+
+-- The bottom-left square (#94) is gone (#95). A reader who had it on is told
+-- once how to get it back as a Gesture Manager binding; the old setting is
+-- cleared either way. Gesture Manager's own settings are never written.
+function ChineseHelper:retireCornerOnce()
+    if not self.settings:retireCornerCycle() then return false end
+    UIManager:show(InfoMessage:new{
+        text = _("Chinese helper: the 2 cm bottom-left square that cycled annotations has been removed.\n\nTo get it back, bind \"Chinese helper: cycle annotations\" to the bottom-left corner tap (or any gesture) in Gesture Manager: Settings ▸ Taps and gestures ▸ Gesture manager ▸ Tap corner ▸ Bottom left."),
+    })
+    return true
 end
 
 -- "Known & remind-me readings" (#26): the counts, the list (a tap clears
