@@ -15,6 +15,13 @@ Gesture Manager actions, and bound corner taps go to KOReader (#95)
   one-time message saying so.
 - README: [Gestures](README.md#gestures).
 
+The popup's lookup and Origin & Usage buttons are optional, off by default (#96)
+- **Show dictionary lookup buttons** and **Show 成语 Origin & Usage buttons**, two new menu items,
+  both **off by default**: with both off, the bottom of a popup is just Translate (while Wi-Fi is
+  connected) and Close. **If you used the word buttons or the Origin & Usage view, turn them back
+  on** in the Chinese helper menu; they work as before.
+- A tap that no dictionary has still goes straight to KOReader's dictionary.
+
 ## 2.31.0 (2026-12-02)
 
 Tone marks instead of pinyin, and a corner tap to switch (#94)

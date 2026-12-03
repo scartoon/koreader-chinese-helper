@@ -85,7 +85,7 @@ local function walk(items)
     end
 end
 walk(entry.sub_item_table)
-eq(count, 22 + 8 + 2 + 5 + 3 + 3 + 5 + 9 + 5 + 4 + 8 + 3 + 13 + 3 + 1 + 4, "menu size")   -- popup text size: 9 choices (#81); headwords: 4 choices (#80); frequency ranks: 2 choices; spoken tones: 3 choices; dictionaries: labels (2), order, collapse (4), 7 dictionaries, MOE's two modes (3 each), dictionary text (3), Classical mode (1), CBDB's mode (1 + 3, #88)
+eq(count, 24 + 8 + 2 + 5 + 3 + 3 + 5 + 9 + 5 + 4 + 8 + 3 + 13 + 3 + 1 + 4, "menu size")   -- popup text size: 9 choices (#81); headwords: 4 choices (#80); frequency ranks: 2 choices; spoken tones: 3 choices; dictionaries: labels (2), order, collapse (4), 7 dictionaries, MOE's two modes (3 each), dictionary text (3), Classical mode (1), CBDB's mode (1 + 3, #88)
 
 -- Reading marks (#26): right after the special readings, the counts in its
 -- label, the file named in its help; its sub-items list and clear.
@@ -134,9 +134,27 @@ assert(not plugin.settings:charRankEnabled() and not rank_item.checked_func())
 rank_item.callback()
 assert(plugin.settings:charRankEnabled())
 
--- Headwords (#80): right after the rank, four radio choices, the default
+-- The popup's word lookup and Origin & Usage buttons (#96): off by default,
+-- two toggles right after the rank.
+local lookup_item, origin_item = entry.sub_item_table[17], entry.sub_item_table[18]
+eq(lookup_item.text, "Show dictionary lookup buttons")
+eq(origin_item.text, "Show 成语 Origin & Usage buttons")
+assert(lookup_item.help_text:find("Off when first installed", 1, true))
+assert(origin_item.help_text:find("Off when first installed", 1, true))
+assert(not plugin.settings:lookupButtonsEnabled() and not lookup_item.checked_func())
+assert(not plugin.settings:originButtonsEnabled() and not origin_item.checked_func())
+lookup_item.callback()
+assert(plugin.settings:lookupButtonsEnabled() and lookup_item.checked_func())
+assert(not plugin.settings:originButtonsEnabled(), "independent")
+origin_item.callback()
+assert(plugin.settings:originButtonsEnabled() and origin_item.checked_func())
+lookup_item.callback(); origin_item.callback()
+eq(settings.chinesehelper_lookup_buttons, false); eq(settings.chinesehelper_origin_buttons, false)
+assert(entry.sub_item_table[2].help_text:find("when Show dictionary lookup buttons is on", 1, true))
+
+-- Headwords (#80): after the button toggles, four radio choices, the default
 -- simplified • traditional; a saved old checkbox off reads as simplified only.
-local heads_item = entry.sub_item_table[17]
+local heads_item = entry.sub_item_table[19]
 eq(heads_item.text_func(), "Headwords: simplified • traditional")
 local heads_labels = {}
 for _, item in ipairs(heads_item.sub_item_table) do
@@ -160,7 +178,7 @@ plugin.settings:set("trad_heads", nil)
 assert(heads_item.help_text:find("As written only", 1, true))
 
 -- The context line and the page underline: on by default, each its own toggle.
-local ctx_item, ul_item = entry.sub_item_table[18], entry.sub_item_table[19]
+local ctx_item, ul_item = entry.sub_item_table[20], entry.sub_item_table[21]
 eq(ctx_item.text, "Show the text around the character in the popup")
 eq(ul_item.text, "Underline the tapped character on the page")
 assert(plugin.settings:contextEnabled() and ctx_item.checked_func())
@@ -173,7 +191,7 @@ ctx_item.callback(); ul_item.callback()
 assert(plugin.settings:contextEnabled() and plugin.settings:underlineEnabled())
 
 -- "Try to match the book's font": on by default, a toggle, with help text.
-local font_item = entry.sub_item_table[20]
+local font_item = entry.sub_item_table[22]
 eq(font_item.text, "Try to match the book's font")
 assert(font_item.help_text:find("font menu", 1, true), font_item.help_text)
 assert(plugin.settings:matchBookFont() and font_item.checked_func())
@@ -574,7 +592,7 @@ local function names(list)
     return table.concat(out, ",")
 end
 eq(names(plugin:fallbackSources()), "wikt,cbdb,moe,idioms,xinhua,wp,moegirl")
-local fb_item = entry.sub_item_table[21]
+local fb_item = entry.sub_item_table[23]
 eq(fb_item.text, "Dictionaries")
 -- Source labels (#59): All entries (default) or None.
 local labels_item = fb_item.sub_item_table[1]
@@ -742,7 +760,7 @@ eq(lookup(), "丁匠:moe,典史:moe,尚书省:moe,玉石俱碎:idioms,精兵强�
 assert(table.concat(plugin:fallbackStatus(), "\n"):find("^MOE.*\nMoegirlpedia.*\nWiktionary"), "Status follows")
 local items3 = {}
 plugin:addToMainMenu(items3)
-eq(items3.chinesehelper.sub_item_table[21].sub_item_table[6].text_func(), "MOE 重編國語辭典",
+eq(items3.chinesehelper.sub_item_table[23].sub_item_table[6].text_func(), "MOE 重編國語辭典",
    "the menu follows")
 -- The popup gets the same order (Model.matches args.order).
 eq(table.concat(plugin.settings:fallbackOrder(), ","), "moe,moegirl,cbdb,wikt,idioms,xinhua,wp")
@@ -754,7 +772,7 @@ local sort_args
 package.loaded["ui/widget/sortwidget"] = { new = function(_, a) sort_args = a; return a end }
 local items4 = {}
 plugin:addToMainMenu(items4)
-local dict_menu = items4.chinesehelper.sub_item_table[21].sub_item_table
+local dict_menu = items4.chinesehelper.sub_item_table[23].sub_item_table
 local updated = 0
 dict_menu[4].callback({ updateItems = function() updated = updated + 1 end })
 eq(#sort_args.item_table, 7); eq(sort_args.item_table[1].text, "CBDB")
@@ -792,6 +810,36 @@ end
 local function blockOf(p, word)
     for _, b in ipairs(p.blocks) do if b.head and b.head:find(word, 1, true) == 1 then return b end end
 end
+-- The popup's bottom buttons (#96): the word lookup buttons and the Origin &
+-- Usage buttons each only with their setting on; Close always last, and no
+-- empty row when both are off. (No Translate here: it is the first popup's
+-- sentence row, tested in test_popup_sentence.lua.)
+local combos = {}
+for _, on in ipairs({ { false, false }, { true, false }, { false, true }, { true, true } }) do
+    plugin.settings:set("lookup_buttons", on[1]); plugin.settings:set("origin_buttons", on[2])
+    local q = popupFor("一", "毛", "不拔")
+    combos[#combos + 1] = #q.buttons .. ":" .. buttonTexts(q)
+    eq(q.buttons[#q.buttons][1].text, "Close", "Close last")
+    for _, r in ipairs(q.buttons) do assert(#r > 0, "no empty row") end
+    plugin.tap:forget(q)
+end
+eq(combos[1], "1:Close", "both off: Close alone")
+assert(combos[2]:find("一毛不拔", 1, true) and not combos[2]:find("Origin", 1, true), combos[2])
+assert(combos[3]:find(",?成语 Origin & Usage,Close$") and not combos[3]:find("一毛不拔", 1, true), combos[3])
+assert(combos[4]:find("一毛不拔,成语 Origin & Usage,", 1, true), combos[4])
+-- With both off, a tap no dictionary has still goes straight to KOReader's.
+do
+    plugin.settings:set("lookup_buttons", false); plugin.settings:set("origin_buttons", false)
+    local looked
+    local real = plugin.tap.lookupInKOReader
+    plugin.tap.lookupInKOReader = function(_, text) looked = text end
+    eq(plugin.tap:present{ db = plugin:db(), char = "x", word = "xyz", cands = {}, rows = {}, matches = {} }, nil)
+    eq(looked, "xyz", "the no-match fallback")
+    plugin.tap.lookupInKOReader = real
+    plugin.settings:set("lookup_buttons", true); plugin.settings:set("origin_buttons", true)
+end
+-- Both on is the layout from before #96: the word buttons, then Origin & Usage.
+eq(#combos[4] > #combos[2] and #combos[2] > #combos[1], true)
 local p = popupFor("一", "毛", "不拔")
 local b = blockOf(p, "一毛不拔")
 eq(b.source, "cedict"); eq(b.note.source, "idioms"); eq(b.note.text, "形容人非常吝嗇。貶義。")
@@ -837,7 +885,7 @@ local items2 = {}
 plugin2:addToMainMenu(items2)
 local dict_items = {}
 local moe_modes2 = {}
-for k, it in ipairs(items2.chinesehelper.sub_item_table[21].sub_item_table) do
+for k, it in ipairs(items2.chinesehelper.sub_item_table[23].sub_item_table) do
     if k > 5 then
         if it.sub_item_table then moe_modes2[#moe_modes2 + 1] = it else dict_items[#dict_items + 1] = it end
     end

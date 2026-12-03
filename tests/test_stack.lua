@@ -53,7 +53,10 @@ stub("ui/network/manager", { isWifiOn = function() return true end, isConnected 
                              runWhenConnected = function(_, f) f() end })
 -- Words first (#71) is on by default; these tests check the character-first
 -- order (as before 2.23.0) unless they switch it on.
-local settings = { chinesehelper_words_first = false }
+-- The popup's word and Origin & Usage buttons on (off by default since #96;
+-- the on/off combinations are tested in test_menu.lua).
+local settings = { chinesehelper_words_first = false, chinesehelper_lookup_buttons = true,
+                   chinesehelper_origin_buttons = true }
 G_reader_settings = {
     readSetting = function(_, k) return settings[k] end,
     saveSetting = function(_, k, v) settings[k] = v end,

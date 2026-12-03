@@ -78,6 +78,8 @@ Settings.DEFAULTS = {
     components = true,        -- "Show character components" in single-character popups
     words_first = true,       -- "Words first" (#71): the words' entries above the tapped character's
     char_rank = true,         -- "Show character frequency rank": 字频 N on the tapped character's entry
+    lookup_buttons = false,   -- "Show dictionary lookup buttons" (#96): a button per word for KOReader's lookup
+    origin_buttons = false,   -- "Show 成语 Origin & Usage buttons" (#96)
     -- "Headwords" (#80): "simp_trad" (头发 • 頭髮 for any tap, #47, #73),
     -- "written_other" (the form the text uses first), "written" (that form
     -- alone) or "simp". Unset, a saved trad_heads = false (the old "Show
@@ -194,6 +196,10 @@ function Settings:specialEnabled() return self:get("special") == true end
 function Settings:componentsEnabled() return self:get("components") == true end
 function Settings:wordsFirst() return self:get("words_first") == true end
 function Settings:charRankEnabled() return self:get("char_rank") == true end
+-- The popup's word lookup buttons (KOReader's dictionary) and 成语 Origin &
+-- Usage buttons (#96): off unless turned on.
+function Settings:lookupButtonsEnabled() return self:get("lookup_buttons") == true end
+function Settings:originButtonsEnabled() return self:get("origin_buttons") == true end
 
 Settings.HEAD_FORMS = { "simp_trad", "written_other", "written", "simp" }
 

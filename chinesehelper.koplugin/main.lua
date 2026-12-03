@@ -834,7 +834,7 @@ function ChineseHelper:addToMainMenu(menu_items)
             annotations_item,
             {
                 text = _("Tap characters for popup"),
-                help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it, with a button per word for KOReader's dictionary lookup. A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged A tap in one of KOReader's corners that has an action bound in Gesture Manager always goes to KOReader."),
+                help_text = _("A single tap in the text shows the nearest Chinese character's CC-CEDICT entry and every dictionary word around it that contains it (with a button per word for KOReader's dictionary lookup when Show dictionary lookup buttons is on). A tap between lines, between characters or on punctuation takes the nearest character; a tap on the pinyin above one takes that character. Taps outside the text (margins, blank space, the rest of a short line, lines with no Chinese) turn the page as usual; long-press is unchanged A tap in one of KOReader's corners that has an action bound in Gesture Manager always goes to KOReader."),
                 checked_func = function() return settings:popupEnabled() end,
                 callback = function()
                     settings:set("popup_enabled", not settings:popupEnabled())
@@ -935,6 +935,18 @@ function ChineseHelper:addToMainMenu(menu_items)
                 help_text = _("A small grey 字频 line on the tapped character's own entry: its rank among characters in modern written Chinese, from wordfreq (1 is the most common; the default pinyin threshold is 3,500). Past 7,000 it shows 7,000+, since the data is too thin there for an exact rank; unranked means the character is not in the list. With Frequency ranks from your books, it shows your rank, with N+ past your file's exact ranks, or the bundled rank marked (bundled) for a character not in your books."),
                 checked_func = function() return settings:charRankEnabled() end,
                 callback = function() settings:set("char_rank", not settings:charRankEnabled()) end,
+            },
+            {
+                text = _("Show dictionary lookup buttons"),
+                help_text = _("At the bottom of the popup, one button per word (the character and each word around it) that looks it up in KOReader's own dictionaries. Off when first installed. A tap on a character no dictionary has still goes straight to KOReader's dictionaries either way."),
+                checked_func = function() return settings:lookupButtonsEnabled() end,
+                callback = function() settings:set("lookup_buttons", not settings:lookupButtonsEnabled()) end,
+            },
+            {
+                text = _("Show 成语 Origin & Usage buttons"),
+                help_text = _("At the bottom of the popup, a button for each chengyu in it that opens the chengyu's classical source, story and example sentences (from MOE's 成語典, or the Xinhua idiom dictionary). Off when first installed."),
+                checked_func = function() return settings:originButtonsEnabled() end,
+                callback = function() settings:set("origin_buttons", not settings:originButtonsEnabled()) end,
             },
             {
                 text_func = function()

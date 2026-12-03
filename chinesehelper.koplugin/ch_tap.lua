@@ -908,7 +908,9 @@ function Tap:present(args)
     end
     local blocks = makeBlocks()
     local words = {}
-    for _, m in ipairs(args.matches) do
+    -- The word lookup buttons and the Origin & Usage buttons are opt-in
+    -- (#96), off when first installed.
+    for _, m in ipairs(settings:lookupButtonsEnabled() and args.matches or {}) do
         local word = m.word
         words[#words + 1] = {
             text = word,
@@ -921,10 +923,11 @@ function Tap:present(args)
             end,
         }
     end
-    for _, c in ipairs(Model.chuchu(args.matches)) do
+    for _, c in ipairs(settings:originButtonsEnabled() and Model.chuchu(args.matches) or {}) do
         words[#words + 1] = { text = c.text, callback = function() self:showChuchu(c.word, c.source, c.view, popup) end }
     end
-    -- Buttons: the character, the words around it and Origin & Usage in rows, then the
+    -- Buttons: the character, the words around it and Origin & Usage in rows
+    -- (none when both are off: no row at all, Text.rows of nothing), then the
     -- sentence row (Translate), then Close on a row of its own, always the
     -- last. The components block has none of its own.
     local button_rows = Text.rows(words, Tap.BUTTONS_PER_ROW)
