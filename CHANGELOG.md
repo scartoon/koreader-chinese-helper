@@ -5,7 +5,8 @@
 Gesture Manager actions, and bound corner taps go to KOReader (#95)
 - Three actions in KOReader's Gesture Manager (reader only), for any gesture: **Chinese helper:
   cycle annotations** (off → pinyin → tone marks → off, or off ↔ pinyin with Tone marks mode off),
-  **Chinese helper: set annotations** (off / pinyin / tone marks) and **Chinese helper: toggle
+  **Chinese helper: set annotations** (off / pinyin / tone marks; tone marks turns Tone marks
+  mode back on if it's off) and **Chinese helper: toggle
   tap popups**. Each saves the setting, redraws the page and shows KOReader's notification.
 - A single tap in one of KOReader's four tap corners that has any Gesture Manager action bound
   (the plugin's or KOReader's own, such as the bookmark toggle) now goes to KOReader, even on a

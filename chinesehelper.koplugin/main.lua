@@ -1135,7 +1135,7 @@ end
 -- KOReader's Dispatcher asks (its DispatcherRegisterActions event).
 -- Dispatcher reads a string action's choices once and keeps them, so "set
 -- annotations" always lists all three; with Tone marks mode off, Tone marks
--- sets Pinyin (Settings:setAnnotationState).
+-- turns the mode on (a gesture bound to tone marks is an explicit ask for them).
 ChineseHelper.ACTIONS = {
     { "chinesehelper_cycle_annotations", { category = "none", event = "ChineseHelperCycleAnnotations",
         title = _("Chinese helper: cycle annotations"), reader = true } },
@@ -1187,6 +1187,13 @@ end
 
 function ChineseHelper:onChineseHelperSetAnnotations(state)
     if state ~= Settings.STATE_OFF and state ~= Settings.STYLE_PINYIN and state ~= Settings.STYLE_TONES then
+        return true
+    end
+    if state == Settings.STYLE_TONES and not self.settings:toneModeEnabled() then
+        self.settings:setToneMode(true)
+        self.settings:setAnnotationState(state)
+        self.annotator:apply()
+        self:notify(_("Tone marks (Tone marks mode turned on)"))
         return true
     end
     self:showAnnotations(state)
