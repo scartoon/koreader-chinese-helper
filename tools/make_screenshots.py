@@ -41,7 +41,12 @@ The device's settings.reader.lua and reading marks are backed up first
 (build/screenshots/) and restored at the end, even after an error: the shots
 use threshold 3,500 (the learner shots All), no marks (learner-known the
 LEARNER_KNOWN readings; no tone marks either, #94), pinyin (learner-tones
-tone marks), night mode off and debug logging on. The book opens at an xpointer from a
+tone marks), night mode off and debug logging on. The Gestures plugin's
+settings are backed up and replaced by a file with no reader gestures, so a
+tap in a corner the reader has bound in Gesture Manager still reaches the
+plugin (#95); they are restored with the rest. The popup's word lookup buttons
+are off and its Origin & Usage button only on for the shots that show it
+(`origin`), as the defaults since 2.32.0 (#96). The book opens at an xpointer from a
 sidecar written here (font, size, margins), so pages and tap positions are
 the same on every run. Images are cropped, full width, and saved with 16
 grey levels.
@@ -169,7 +174,7 @@ SHOTS = {
         "**观** • 觀  guān · likely here", "traditional 觀:", "**雚** guàn", "→ sound (same sound)",
         "simplified: 雚 → 又", "**观音** • 觀音  Guānyīn · decides 观's reading"])],
         frames=[(1, (103, 1160))]),
-    "chengyu": dict(page="kyj13", taps=[("也", 3, (170, 590), [
+    "chengyu": dict(page="kyj13", origin=True, taps=[("也", 3, (170, 590), [
         "**之乎者也**  zhīhūzhěyě", "[新华] 这四个字都是文言虚词"]), ("出处", None, (1440, 955), [])],
         frames=[(1, (57, 1206)), (2, (20, 700))]),
     "labels": dict(page="sg1", taps=[("秋", 1, (775, 665), [
@@ -181,7 +186,7 @@ SHOTS = {
     # below underlined.
     "nested": dict(page="sg1", taps=[("秋", 1, (775, 665), ["  [國語辭典]\n  **秋月春风** • 秋月春風  qiū yuè chūn fēng",
                                                             MOE_QUOTE]),
-                                     (MOE_QUOTE[3], "nested", (1322, 772), [MOE_QUOTE])],
+                                     (MOE_QUOTE[3], "nested", (1322, 844), [MOE_QUOTE])],
                    frames=[(2, (66, 1198))]),
     "translate": dict(page="kyj13", taps=[("窃", 1, (1465, 995), ["**窃** • 竊  qiè"])],
         frames=[(1, (15, 1166))]),
@@ -214,7 +219,7 @@ SHOTS = {
         frames=[(1, (22, 1242))]),
     # The popup's title-bar button, on 盘 in that paragraph.
     "mark-button": dict(page="aq59", threshold=0, drawn=AQ59_ALL, taps=[("盘", 1, (260, 565), ["**盘** • 盤  pán"])],
-                        frames=[(1, (169, 542))]),
+                        frames=[(1, (219, 592))]),
 }
 
 
@@ -225,6 +230,9 @@ MARKS = "/sdcard/koreader/settings/chinesehelper_marks.lua"
 MARKS_BACKUP = os.path.join(WORK, "chinesehelper_marks.lua.backup")
 TONE_MARKS = "/sdcard/koreader/settings/chinesehelper_tone_marks.lua"   # #94: empty for every shot
 TONE_MARKS_BACKUP = os.path.join(WORK, "chinesehelper_tone_marks.lua.backup")
+GESTURES = "/sdcard/koreader/settings/gestures.lua"   # #95: no reader gestures during the shots
+GESTURES_BACKUP = os.path.join(WORK, "gestures.lua.backup")
+NO_GESTURES = "return {\n    [\"custom_multiswipes\"] = {},\n    [\"gesture_fm\"] = {},\n    [\"gesture_reader\"] = {},\n}\n"
 
 
 def expected_drawn(shot):
@@ -293,7 +301,7 @@ def gate_shot(gate, name, shot):
     return popups, len(drawn.split()) if drawn else 0
 
 
-def settings_variant(original, pinyin=True, threshold=None, classical=False, tones=False):
+def settings_variant(original, pinyin=True, threshold=None, classical=False, tones=False, origin=False):
     """The user's settings.reader.lua with the shot settings."""
     keys = {"chinesehelper_threshold": THRESHOLD if threshold is None else threshold, "chinesehelper_pinyin_enabled": "true" if pinyin else "false",
             "chinesehelper_popup_enabled": "true", "chinesehelper_popup_text_pct": 60,
@@ -310,7 +318,8 @@ def settings_variant(original, pinyin=True, threshold=None, classical=False, ton
             "chinesehelper_classical_mode": "true" if classical else "false",   # #53
             "chinesehelper_tone_marks_mode": "true",   # #94
             "chinesehelper_annotation_style": '"tones"' if tones else '"pinyin"',
-            "chinesehelper_corner_cycle": "false",
+            "chinesehelper_lookup_buttons": "false",   # #96: the defaults
+            "chinesehelper_origin_buttons": "true" if origin else "false",
             "night_mode": "true" if os.environ.get("SHOT_NIGHT") == "true" else "false",
             "autowarmth_control_nightmode": "false",
             "debug": "true"}
@@ -363,7 +372,8 @@ def open_page(shot, original):
     page = PAGES[shot["page"]]
     adb("shell", "am", "force-stop", PACKAGE)
     push_text(settings_variant(original, pinyin=not shot.get("pinyin_off"), threshold=shot.get("threshold"),
-                               classical=bool(shot.get("classical")), tones=bool(shot.get("tones"))), SETTINGS)
+                               classical=bool(shot.get("classical")), tones=bool(shot.get("tones")),
+                               origin=bool(shot.get("origin"))), SETTINGS)
     push_text(marks_file(shot.get("known")), MARKS)
     push_text(marks_file(None), TONE_MARKS)
     adb("shell", "mkdir", "-p", os.path.dirname(SIDECAR))
@@ -576,10 +586,14 @@ def main():
     if not os.path.exists(TONE_MARKS_BACKUP):
         adb("pull", TONE_MARKS, TONE_MARKS_BACKUP, check=False)
     tone_marks_existed = os.path.exists(TONE_MARKS_BACKUP)
+    if not os.path.exists(GESTURES_BACKUP):
+        adb("pull", GESTURES, GESTURES_BACKUP, check=False)
+    gestures_existed = os.path.exists(GESTURES_BACKUP)
     with open(BACKUP, encoding="utf-8") as f:
         original = f.read()
     adb("push", BOOK, DEVICE_BOOK)
     try:
+        push_text(NO_GESTURES, GESTURES)
         captured = {}
         for name in wanted:
             shot = SHOTS[name]
@@ -616,6 +630,11 @@ def main():
             os.remove(TONE_MARKS_BACKUP)
         else:
             adb("shell", "rm", "-f", TONE_MARKS)
+        if gestures_existed:
+            adb("push", GESTURES_BACKUP, GESTURES)
+            os.remove(GESTURES_BACKUP)
+        else:
+            adb("shell", "rm", "-f", GESTURES)
         adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1", check=False)
         print("device settings restored")
 
