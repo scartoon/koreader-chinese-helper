@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.32.0 (2026-12-04)
 
 Gesture Manager actions, and bound corner taps go to KOReader (#95)
 - Three actions in KOReader's Gesture Manager (reader only), for any gesture: **Chinese helper:
@@ -22,6 +22,7 @@ The popup's lookup and Origin & Usage buttons are optional, off by default (#96)
   connected) and Close. **If you used the word buttons or the Origin & Usage view, turn them back
   on** in the Chinese helper menu; they work as before.
 - A tap that no dictionary has still goes straight to KOReader's dictionary.
+- README screenshots retaken with these defaults (the chengyu shot with Origin & Usage on).
 
 ## 2.31.0 (2026-12-02)
 
